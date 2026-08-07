@@ -37,20 +37,26 @@ func emitHelperEvent(
     helper.sendKeyEvent(helperEvent)
 }
 
-/// Emit synthetic key events for any corrections performed during resync
-func emitResyncKeyEvents(
-    _ helper: SwiftHelper,
-    event: CGEvent,
-    resyncResult: KeyResyncResult,
-    excluding keyCodeToExclude: Int? = nil
-) {
-    for keyCode in resyncResult.clearedModifiers {
-        if keyCode == keyCodeToExclude { continue }
-        emitHelperEvent(helper, type: "keyUp", keyName: nil, keyCode: keyCode, event: event)
-    }
-
-    for keyCode in resyncResult.clearedRegularKeys {
-        if keyCode == keyCodeToExclude { continue }
-        emitHelperEvent(helper, type: "keyUp", keyName: nil, keyCode: keyCode, event: event)
+/// Emit synthetic keyUp events for keys cleared without a real CGEvent to build from.
+/// Used by tap-disable recovery: the tapDisabled event carries no usable flags, so
+/// modifier state is read from ShortcutManager (already reconciled) instead.
+func emitSyntheticKeyUps(_ helper: SwiftHelper, keyCodes: [Int]) {
+    for keyCode in keyCodes {
+        let payload = KeyEventPayload(
+            key: nil,
+            code: nil,
+            altKey: ShortcutManager.shared.isAnyModifierPressed(.maskAlternate),
+            ctrlKey: ShortcutManager.shared.isAnyModifierPressed(.maskControl),
+            shiftKey: ShortcutManager.shared.isAnyModifierPressed(.maskShift),
+            metaKey: ShortcutManager.shared.isAnyModifierPressed(.maskCommand),
+            keyCode: keyCode,
+            fnKeyPressed: ShortcutManager.shared.isModifierPressed(fnKeyCode)
+        )
+        let helperEvent = HelperEvent(
+            type: "keyUp",
+            payload: payload,
+            timestamp: ISO8601DateFormatter().string(from: Date())
+        )
+        helper.sendKeyEvent(helperEvent)
     }
 }

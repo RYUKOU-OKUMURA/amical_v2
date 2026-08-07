@@ -22,7 +22,7 @@ func eventTapCallback(
     } else if type == .flagsChanged {
         handleFlagsChangedEvent(anInstance, event: event)
     } else if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
-        handleTapDisabledEvent(anInstance)
+        handleTapDisabledEvent(anInstance, type: type)
     }
 
     return Unmanaged.passRetained(event)
@@ -44,14 +44,11 @@ private func handleKeyEvent(_ helper: SwiftHelper, type: CGEventType, event: CGE
         ShortcutManager.shared.removeRegularKey(Int(keyCode))
     }
 
-    if ShortcutManager.shared.isShortcutKey(Int(keyCode)) {
-        let excludeKeyCode = Int(keyCode)
-        let resyncResult = ShortcutManager.shared.validateAndResyncKeyState(
-            flags: event.flags,
-            excluding: excludeKeyCode
-        )
-        emitResyncKeyEvents(helper, event: event, resyncResult: resyncResult, excluding: excludeKeyCode)
-    }
+    // Do NOT call CGEventSource.keyState/flagsState here.
+    // Those are synchronous WindowServer queries and can deadlock the event tap
+    // callback (see docs/fix-event-tap-hang-instructions.md). Stuck key recovery
+    // runs off this thread instead, via ShortcutManager's reconcile path — driven
+    // by the periodic recheckPressedKeys RPC and by tap-disable recovery below.
 
     // Emit the current key event
     emitHelperEvent(helper, type: eventTypeString, keyName: nil, keyCode: Int(keyCode), event: event)
@@ -91,29 +88,36 @@ private func handleFlagsChangedEvent(_ helper: SwiftHelper, event: CGEvent) {
         return
     }
 
-    if ShortcutManager.shared.isShortcutKey(keyCode) {
-        let resyncResult = ShortcutManager.shared.validateAndResyncKeyState(
-            flags: event.flags,
-            excluding: keyCode
-        )
-        emitResyncKeyEvents(helper, event: event, resyncResult: resyncResult, excluding: keyCode)
-    }
-
-    let updatedWasDown = ShortcutManager.shared.isModifierPressed(keyCode)
-    if updatedWasDown == isDown {
-        return
-    }
-
     ShortcutManager.shared.setModifierKey(keyCode, isDown: isDown)
 
     let eventTypeString = isDown ? "keyDown" : "keyUp"
     emitHelperEvent(helper, type: eventTypeString, keyName: nil, keyCode: keyCode, event: event)
 }
 
-private func handleTapDisabledEvent(_ helper: SwiftHelper) {
-    // Re-enable the tap if it times out or is disabled by user input
+/// Off-callback queue for tap-disable recovery. Reconciling key state queries
+/// WindowServer synchronously, which must never happen inside the tap callback.
+private let tapRecoveryQueue = DispatchQueue(
+    label: "com.amical.swifthelper.tap-recovery",
+    qos: .userInitiated
+)
+
+private func handleTapDisabledEvent(_ helper: SwiftHelper, type: CGEventType) {
+    // Re-enable first: the tap is dead until this runs, so do nothing before it.
     if let tap = helper.eventTap {
         CGEvent.tapEnable(tap: tap, enable: true)
+    }
+
+    let reason = type == .tapDisabledByTimeout ? "timeout" : "userInput"
+    HelperLogger.logToStderr(
+        "[EventTap] Event tap disabled by \(reason); re-enabled, reconciling key state"
+    )
+
+    // KeyUp events may have been missed while the tap was disabled. Reconcile off
+    // the callback thread so only keys the OS reports as released get cleared —
+    // clearing unconditionally would cut off an in-progress push-to-talk recording.
+    tapRecoveryQueue.async {
+        let cleared = ShortcutManager.shared.reconcilePressedKeys()
+        emitSyntheticKeyUps(helper, keyCodes: cleared.clearedModifiers + cleared.clearedRegularKeys)
     }
 }
 

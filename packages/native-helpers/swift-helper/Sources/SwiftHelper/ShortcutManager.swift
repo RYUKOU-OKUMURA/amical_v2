@@ -16,7 +16,6 @@ class ShortcutManager {
     private var toggleRecordingKeys: [Int] = []
     private var pasteLastTranscriptKeys: [Int] = []
     private var newNoteKeys: [Int] = []
-    private var shortcutKeysSet = Set<Int>()
 
     // ============================================================================
     // Modifier Key State Tracking (left/right)
@@ -38,10 +37,9 @@ class ShortcutManager {
     // WARNING: pressedRegularKeys can get stuck if keyUp events are missed
     // (e.g., event tap disabled by timeout, sleep/wake cycles, accessibility
     // permission changes). This will cause shortcuts to stop matching because
-    // activeKeys retains extra keys. Consider clearing this state on:
-    // - flagsChanged showing all modifiers released
-    // - App/tap re-initialization
-    // - Sleep/wake notifications
+    // activeKeys retains extra keys. Recovery runs through reconcile(): on tap
+    // disable (timeout / userInput) and on every recheckPressedKeys RPC, both of
+    // which prune this set against OS truth off the event tap callback thread.
     // ============================================================================
     private var pressedRegularKeys = Set<Int>()
 
@@ -67,9 +65,6 @@ class ShortcutManager {
         self.toggleRecordingKeys = toggleRecording
         self.pasteLastTranscriptKeys = pasteLastTranscript
         self.newNoteKeys = newNote
-        self.shortcutKeysSet = Set(
-            pushToTalk + toggleRecording + pasteLastTranscript + newNote
-        )
         logToStderr(
             "[ShortcutManager] Shortcuts updated - PTT: \(pushToTalk), Toggle: \(toggleRecording), Paste: \(pasteLastTranscript), NewNote: \(newNote)"
         )
@@ -94,11 +89,11 @@ class ShortcutManager {
         return pressedModifierKeys.contains(keyCode)
     }
 
-    /// Check if a key is part of any configured shortcut
-    func isShortcutKey(_ keyCode: Int) -> Bool {
+    /// Check if any tracked modifier maps to the given flag (left/right agnostic)
+    func isAnyModifierPressed(_ flag: CGEventFlags) -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return shortcutKeysSet.contains(keyCode)
+        return pressedModifierKeys.contains { modifierFlag(for: $0) == flag }
     }
 
     /// Add a regular (non-modifier) key to the tracked set
@@ -122,30 +117,84 @@ class ShortcutManager {
     /// (returns nil), which removes them from .combinedSessionState. This caused
     /// recheckPressedKeys to see held-but-consumed keys as "not pressed", emitting
     /// false keyUp events that stopped PTT recording mid-speech.
+    ///
+    /// IMPORTANT: Never call this (or flagsState) from the event tap callback —
+    /// synchronous WindowServer queries can deadlock the tap. Reachable only via
+    /// reconcile(), which its callers must invoke off the callback thread.
     private func isKeyActuallyPressed(_ keyCode: CGKeyCode) -> Bool {
         return CGEventSource.keyState(.hidSystemState, key: keyCode)
     }
 
-    /// Check provided key codes against OS truth and return any stale entries.
-    func getStalePressedKeyCodes(_ keyCodes: [Int]) -> [Int] {
+    private struct ReconcileOutcome {
+        let stale: Set<Int>
+        let clearedModifiers: [Int]
+        let clearedRegularKeys: [Int]
+    }
+
+    /// Check tracked keys (plus any extra caller-supplied codes) against OS truth,
+    /// drop the stale ones from our own tracking, and report what was found.
+    ///
+    /// Always reconciles our OWN pressedModifierKeys/pressedRegularKeys, not just
+    /// `extraKeyCodes`: those sets drive shouldConsumeKey(), so a key stuck here
+    /// makes shortcuts stop being consumed and leak through to the foreground app,
+    /// even after the TS side has already forgotten it.
+    ///
+    /// MUST NOT be called from the event tap callback — CGEventSource is a
+    /// synchronous WindowServer round trip and can deadlock the tap. The lock is
+    /// deliberately released across those queries.
+    private func reconcile(extraKeyCodes: [Int]) -> ReconcileOutcome {
+        lock.lock()
+        let candidates = pressedModifierKeys.union(pressedRegularKeys).union(extraKeyCodes)
+        lock.unlock()
+
         // Modifiers use .combinedSessionState: they pass through the event tap
         // unconsumed (via flagsChanged), so .combinedSessionState is accurate for
         // them and is more compatible with key remapping software (e.g. Karabiner).
         // Non-modifier keys use isKeyActuallyPressed (.hidSystemState) above.
         let flags = CGEventSource.flagsState(.combinedSessionState)
-        var stale: [Int] = []
-        for keyCode in keyCodes {
+        var stale = Set<Int>()
+        for keyCode in candidates {
             if let modifierFlag = modifierFlag(for: keyCode) {
                 if !flags.contains(modifierFlag) {
-                    stale.append(keyCode)
+                    stale.insert(keyCode)
                 }
                 continue
             }
 
             if !isKeyActuallyPressed(CGKeyCode(keyCode)) {
-                stale.append(keyCode)
+                stale.insert(keyCode)
             }
         }
+
+        // A key genuinely pressed between the queries above and this prune would be
+        // dropped here, but the window is sub-millisecond and the next keyDown (or
+        // auto-repeat) re-adds it — far cheaper than an indefinitely stuck key.
+        lock.lock()
+        let clearedModifiers = pressedModifierKeys.intersection(stale).sorted()
+        let clearedRegularKeys = pressedRegularKeys.intersection(stale).sorted()
+        pressedModifierKeys.subtract(stale)
+        pressedRegularKeys.subtract(stale)
+        lock.unlock()
+
+        if !clearedModifiers.isEmpty || !clearedRegularKeys.isEmpty {
+            logToStderr(
+                "[ShortcutManager] Reconcile: cleared stuck keys — modifiers: \(clearedModifiers), regular: \(clearedRegularKeys)"
+            )
+        }
+
+        return ReconcileOutcome(
+            stale: stale,
+            clearedModifiers: clearedModifiers,
+            clearedRegularKeys: clearedRegularKeys
+        )
+    }
+
+    /// Check provided key codes against OS truth and return any stale entries.
+    /// Called from the recheckPressedKeys RPC (background thread), NOT from the
+    /// event tap callback.
+    func getStalePressedKeyCodes(_ keyCodes: [Int]) -> [Int] {
+        let outcome = reconcile(extraKeyCodes: keyCodes)
+        let stale = keyCodes.filter { outcome.stale.contains($0) }
 
         if !stale.isEmpty {
             logToStderr("[ShortcutManager] Recheck: stale keys detected: \(stale)")
@@ -156,64 +205,15 @@ class ShortcutManager {
 
     // modifierFlag(for:) is defined in ModifierFlagHelpers.swift
 
-    /// Validate all tracked key states against actual OS state.
-    /// Removes any keys that are not actually pressed (stuck keys).
-    /// Returns details about any corrections performed.
-    func validateAndResyncKeyState(
-        flags: CGEventFlags,
-        excluding keyCodeToExclude: Int? = nil
-    ) -> KeyResyncResult {
-        lock.lock()
-        defer { lock.unlock() }
-
-        var clearedModifiers: [Int] = []
-
-        let modifierGroups: [(flag: CGEventFlags, keyCodes: [Int])] = [
-            (.maskCommand, [leftCommandKeyCode, rightCommandKeyCode]),
-            (.maskControl, [leftControlKeyCode, rightControlKeyCode]),
-            (.maskAlternate, [leftOptionKeyCode, rightOptionKeyCode]),
-            (.maskShift, [leftShiftKeyCode, rightShiftKeyCode]),
-            (.maskSecondaryFn, [fnKeyCode]),
-        ]
-
-        // Validate modifier keys using event flags.
-        for group in modifierGroups {
-            let flagIsSet = flags.contains(group.flag)
-            let trackedKeys = group.keyCodes.filter {
-                pressedModifierKeys.contains($0) && $0 != keyCodeToExclude
-            }
-
-            if !flagIsSet && !trackedKeys.isEmpty {
-                for keyCode in trackedKeys {
-                    pressedModifierKeys.remove(keyCode)
-                    clearedModifiers.append(keyCode)
-                }
-            }
-        }
-
-        if !clearedModifiers.isEmpty {
-            logToStderr("[ShortcutManager] Resync: Modifiers were stuck, cleared: \(clearedModifiers)")
-        }
-
-        // Validate regular keys
-        var staleKeys: [Int] = []
-        for keyCode in pressedRegularKeys {
-            if keyCode == keyCodeToExclude { continue }
-            if !isKeyActuallyPressed(CGKeyCode(keyCode)) {
-                staleKeys.append(keyCode)
-            }
-        }
-
-        if !staleKeys.isEmpty {
-            for keyCode in staleKeys {
-                pressedRegularKeys.remove(keyCode)
-            }
-            logToStderr("[ShortcutManager] Resync: Regular keys were stuck, cleared: \(staleKeys)")
-        }
-
+    /// Reconcile tracked pressed keys against OS truth and report what was cleared.
+    /// Used when the event tap is disabled (timeout / userInput), where keyUp events
+    /// may have been missed. Only keys the OS reports as released are cleared, so an
+    /// in-progress push-to-talk survives the recovery.
+    func reconcilePressedKeys() -> KeyResyncResult {
+        let outcome = reconcile(extraKeyCodes: [])
         return KeyResyncResult(
-            clearedRegularKeys: staleKeys,
-            clearedModifiers: clearedModifiers
+            clearedRegularKeys: outcome.clearedRegularKeys,
+            clearedModifiers: outcome.clearedModifiers
         )
     }
 

@@ -20,5 +20,5 @@ topic: 現在のGitツリーをmainへ統合しMac mini版を更新
 - Swift helper の release build とデスクトップアプリの arm64 package build、コード署名検証に成功した。
 - `/Applications/Amical remake.app` を検証済みビルドへ入れ替え、ビルド出力を削除した。
 - `Amical remake` と `SwiftHelperRemake` が正式なインストール先から起動することを確認した。
-- ad-hoc 署名更新に伴い Accessibility の許可をリセットしたため、システム設定で正式版を再追加して有効化する必要がある。
+- ad-hoc 署名更新に伴い Accessibility の許可をリセットし、正式版への再付与後に event tap、PTT 録音、Accessibility context 取得の成功をログで確認した。
 - `main` のリモート push は依頼範囲外として行っていない。

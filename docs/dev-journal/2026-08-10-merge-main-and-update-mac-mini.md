@@ -16,4 +16,9 @@ topic: 現在のGitツリーをmainへ統合しMac mini版を更新
 
 ## 状態
 
-- 依頼を受けた時点の記録。統合・検証・インストールの完了結果は別途確認する。
+- `fix/event-tap-hang` の変更をローカル `main` へ fast-forward 統合した。
+- Swift helper の release build とデスクトップアプリの arm64 package build、コード署名検証に成功した。
+- `/Applications/Amical remake.app` を検証済みビルドへ入れ替え、ビルド出力を削除した。
+- `Amical remake` と `SwiftHelperRemake` が正式なインストール先から起動することを確認した。
+- ad-hoc 署名更新に伴い Accessibility の許可をリセットしたため、システム設定で正式版を再追加して有効化する必要がある。
+- `main` のリモート push は依頼範囲外として行っていない。

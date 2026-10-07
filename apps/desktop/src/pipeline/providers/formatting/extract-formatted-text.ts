@@ -19,9 +19,20 @@ function preservesJapaneseDialogue(
     )
       return false;
   }
-  // ponytail: Japanese dialogue permits punctuation edits only. Use the existing
-  // explicit replacement dictionary for word corrections, not guessed matches.
-  const normalize = (text: string) => text.trim().replace(/[、。！？!?]/gu, "");
+  // Sentence-final Japanese periods and spacing after Japanese punctuation
+  // are formatting, unlike decimal/version dots and spaces inside English words.
+  const normalize = (text: string) =>
+    text
+      .trim()
+      .replace(
+        /([\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}。！？!?])\.$/u,
+        "$1",
+      )
+      .replace(
+        /([、。！？])\s+(?=[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}])/gu,
+        "$1",
+      )
+      .replace(/[、。！？!?]/gu, "");
   return normalize(original) === normalize(formatted);
 }
 
@@ -58,6 +69,11 @@ export function extractFormattedText(
   originalText: string,
   context?: FormattingContext,
 ): ExtractionResult {
+  const isJapaneseDialogue =
+    context?.style === "dialogue" &&
+    /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u.test(
+      originalText,
+    );
   const fallback = (reason: ExtractionFailureReason): ExtractionResult => ({
     text: withInsertionSpacing(originalText, context),
     usedFallback: true,
@@ -72,6 +88,19 @@ export function extractFormattedText(
 
   const match = response.match(/<formatted_text>([\s\S]*?)<\/formatted_text>/);
   if (!match) {
+    // Some models omit the wrapper. Accept only independently verified
+    // punctuation-only Japanese output; commentary or rewritten words fail.
+    if (
+      !hasOpenTag &&
+      !hasCloseTag &&
+      isJapaneseDialogue &&
+      preservesJapaneseDialogue(originalText, response)
+    ) {
+      return {
+        text: withInsertionSpacing(response.trim(), context),
+        usedFallback: false,
+      };
+    }
     return fallback("no_tags");
   }
 
@@ -81,13 +110,7 @@ export function extractFormattedText(
   }
 
   const text = stripStructuralTagLineBreaks(extracted);
-  if (
-    context?.style === "dialogue" &&
-    /[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}]/u.test(
-      originalText,
-    ) &&
-    !preservesJapaneseDialogue(originalText, text)
-  ) {
+  if (isJapaneseDialogue && !preservesJapaneseDialogue(originalText, text)) {
     return fallback("content_changed");
   }
 

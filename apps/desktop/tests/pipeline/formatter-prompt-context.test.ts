@@ -51,7 +51,7 @@ describe("formatter prompt surrounding text context", () => {
       });
 
       expect(systemPrompt).toContain("語尾をそのまま保つ");
-      expect(systemPrompt).toContain("句読点は意味を読み取れる最小限");
+      expect(systemPrompt).toContain("句読点がない入力には");
       expect(systemPrompt).toContain("<vocabulary>Amical</vocabulary>");
       expect(systemPrompt).not.toContain("Maintain a professional tone");
       expect(systemPrompt).not.toContain("Format action items");

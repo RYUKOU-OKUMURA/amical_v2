@@ -1,5 +1,5 @@
 /* eslint-disable turbo/no-undeclared-env-vars -- Opt-in script runs outside Turbo. */
-// Opt-in live comparison. Synthetic text only; never reads app history or keys.
+// Opt-in live comparison. Fixed examples only; never reads app history or keys.
 // GROQ_API_KEY=... pnpm exec tsx scripts/evaluate-dictation-formatting.ts
 // Optional baseline: AMICAL_BASELINE_PROMPT=/absolute/path/to/old-formatter-prompt.ts
 import { writeFileSync } from "node:fs";
@@ -43,6 +43,14 @@ samples.push(
     beforeText: "Hello team,",
   },
 );
+
+// Long dialogue must be readable without rewriting words; also cover the
+// ASCII terminal period that Whisper sometimes returns for Japanese speech.
+const longDialogue =
+  "こういう要望もあるからオープンクロー等の連携じゃなくてもAIとLINEを連携させるっていう需要は結構ありそうだねしかもAIモデルをローカルLLMにできればランニングコストもかからないし情報が外部に出ないみたいなことを気にする人もある程度納得してもらいやすくなるんじゃないかなAIとのLINE連携は結構ビジネスチャンスありそうだね";
+for (const ending of ["", ".", "。."]) {
+  samples.push({ text: longDialogue + ending });
+}
 
 async function main() {
   if (!process.env.GROQ_API_KEY)
@@ -154,6 +162,7 @@ async function main() {
             /\s$/u.test(beforeText) ||
             /^\s/u.test(extracted.text),
           commas: (extracted.text.match(/[、,]/gu) ?? []).length,
+          periods: (extracted.text.match(/。/gu) ?? []).length,
         };
         results.push(row);
         save();

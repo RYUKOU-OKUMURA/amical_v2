@@ -1,0 +1,473 @@
+{
+  "baselineCommit": "f78d637",
+  "note": "Separate runs; formatting only, not speech recognition or end-to-end latency. Final candidate preserves Japanese words; optional guessed glossary correction is intentionally deferred to explicit replacements.",
+  "baseline": {
+    "recordedAt": "2026-10-07T05:27:38.032Z",
+    "model": "openai/gpt-oss-20b",
+    "results": [
+      {
+        "index": 0,
+        "variant": "baseline",
+        "input": "精度は上げたいんだけど速さも大事だからそこのバランスを取りたいな",
+        "output": "精度は上げたいんだけど、速さも大事だから、そこのバランスを取りたいな。",
+        "rawResponse": "<formatted_text>精度は上げたいんだけど、速さも大事だから、そこのバランスを取りたいな。</formatted_text>",
+        "elapsedMs": 692,
+        "finishReason": "stop",
+        "usage": {
+          "promptTokens": 1222,
+          "completionTokens": 243,
+          "totalTokens": 1465
+        },
+        "usedFallback": false,
+        "contentPreserved": true,
+        "commas": 2
+      },
+      {
+        "index": 1,
+        "variant": "baseline",
+        "input": "それは違うと思うんだけどまだ決めたわけじゃないから一旦そのままにしておいて",
+        "output": "それは違うと思うんだけど、まだ決めたわけじゃないから、一旦そのままにしておいて。",
+        "rawResponse": "<formatted_text>それは違うと思うんだけど、まだ決めたわけじゃないから、一旦そのままにしておいて。</formatted_text>",
+        "elapsedMs": 642,
+        "finishReason": "stop",
+        "usage": {
+          "promptTokens": 1225,
+          "completionTokens": 334,
+          "totalTokens": 1559
+        },
+        "usedFallback": false,
+        "contentPreserved": true,
+        "commas": 2
+      },
+      {
+        "index": 2,
+        "variant": "baseline",
+        "input": "明日の会議は午後3時でお願いしますそれと資料は僕が用意するね",
+        "output": "明日の会議は午後3時でお願いしますそれと資料は僕が用意するね",
+        "rawResponse": "",
+        "elapsedMs": 726,
+        "finishReason": "length",
+        "usage": {
+          "promptTokens": 1218,
+          "completionTokens": 384,
+          "totalTokens": 1602
+        },
+        "usedFallback": true,
+        "contentPreserved": true,
+        "commas": 0
+      },
+      {
+        "index": 3,
+        "variant": "baseline",
+        "input": "この設定だと動かないんだよねだから前の設定に戻してからもう一度試そう",
+        "output": "この設定だと動かないんだよね。だから、前の設定に戻してからもう一度試そう。",
+        "rawResponse": "<formatted_text>\nこの設定だと動かないんだよね。だから、前の設定に戻してからもう一度試そう。\n</formatted_text>",
+        "elapsedMs": 821,
+        "finishReason": "stop",
+        "usage": {
+          "promptTokens": 1222,
+          "completionTokens": 371,
+          "totalTokens": 1593
+        },
+        "usedFallback": false,
+        "contentPreserved": true,
+        "commas": 1
+      },
+      {
+        "index": 4,
+        "variant": "baseline",
+        "input": "今日は雨だけど明日は晴れると思うから予定はそのままでいいんじゃないかな",
+        "output": "今日は雨だけど、明日は晴れると思うから予定はそのままでいいんじゃないかな。",
+        "rawResponse": "<formatted_text>今日は雨だけど、明日は晴れると思うから予定はそのままでいいんじゃないかな。</formatted_text>",
+        "elapsedMs": 495,
+        "finishReason": "stop",
+        "usage": {
+          "promptTokens": 1219,
+          "completionTokens": 149,
+          "totalTokens": 1368
+        },
+        "usedFallback": false,
+        "contentPreserved": true,
+        "commas": 1
+      },
+      {
+        "index": 5,
+        "variant": "baseline",
+        "input": "音声入力で入力されたテキストが勝手に敬語になったりして前後の文脈が切れてしまったりとか単語が抜け落ちたりする現象がちらほらあるのでそのあたりを改善したいなと思ってます",
+        "output": "音声入力で入力されたテキストが勝手に敬語になったりして前後の文脈が切れてしまったりとか単語が抜け落ちたりする現象がちらほらあるので、そのあたりを改善したいなと思ってます。",
+        "rawResponse": "<formatted_text>\n音声入力で入力されたテキストが勝手に敬語になったりして前後の文脈が切れてしまったりとか単語が抜け落ちたりする現象がちらほらあるので、そのあたりを改善したいなと思ってます。\n</formatted_text>",
+        "elapsedMs": 1019,
+        "finishReason": "stop",
+        "usage": {
+          "promptTokens": 1258,
+          "completionTokens": 361,
+          "totalTokens": 1619
+        },
+        "usedFallback": false,
+        "contentPreserved": true,
+        "commas": 1
+      },
+      {
+        "index": 6,
+        "variant": "baseline",
+        "input": "来週じゃなくて再来週の火曜日ね予算は15万円までで20万円には増やさないで",
+        "output": "来週じゃなくて再来週の火曜日ね、予算は15万円までで20万円には増やさないで。",
+        "rawResponse": "<formatted_text>\n来週じゃなくて再来週の火曜日ね、予算は15万円までで20万円には増やさないで。\n</formatted_text>",
+        "elapsedMs": 682,
+        "finishReason": "stop",
+        "usage": {
+          "promptTokens": 1225,
+          "completionTokens": 267,
+          "totalTokens": 1492
+        },
+        "usedFallback": false,
+        "contentPreserved": true,
+        "commas": 1
+      },
+      {
+        "index": 7,
+        "variant": "baseline",
+        "input": "このまま進めていいのかなまだ承認してないから公開はしないでほしいんだけど",
+        "output": "このまま進めていいのかなまだ承認してないから公開はしないでほしいんだけど",
+        "rawResponse": "",
+        "elapsedMs": 974,
+        "finishReason": "length",
+        "usage": {
+          "promptTokens": 1223,
+          "completionTokens": 384,
+          "totalTokens": 1607
+        },
+        "usedFallback": true,
+        "contentPreserved": true,
+        "commas": 0
+      },
+      {
+        "index": 8,
+        "variant": "baseline",
+        "input": "田中さんは確認しますって言ってたけど僕はまだ見てないんだよね",
+        "output": "田中さんは確認しますって言ってたけど、僕はまだ見てないんだよね。",
+        "rawResponse": "<formatted_text>田中さんは確認しますって言ってたけど、僕はまだ見てないんだよね。</formatted_text>",
+        "elapsedMs": 500,
+        "finishReason": "stop",
+        "usage": {
+          "promptTokens": 1220,
+          "completionTokens": 147,
+          "totalTokens": 1367
+        },
+        "usedFallback": false,
+        "contentPreserved": true,
+        "commas": 1
+      },
+      {
+        "index": 9,
+        "variant": "baseline",
+        "input": "ではその案でお願いしますあとで僕も見ておくねよろしくお願いします",
+        "output": "ではその案でお願いします。あとで僕も見ておくね。よろしくお願いします。",
+        "rawResponse": "<formatted_text>ではその案でお願いします。あとで僕も見ておくね。よろしくお願いします。</formatted_text>",
+        "elapsedMs": 774,
+        "finishReason": "stop",
+        "usage": {
+          "promptTokens": 1214,
+          "completionTokens": 329,
+          "totalTokens": 1543
+        },
+        "usedFallback": false,
+        "contentPreserved": true,
+        "commas": 0
+      },
+      {
+        "index": 10,
+        "variant": "baseline",
+        "input": "Please keep the current settings. I'll check the logs tomorrow.",
+        "output": "Please keep the current settings. I'll check the logs tomorrow.",
+        "rawResponse": "<formatted_text>\nPlease keep the current settings. I'll check the logs tomorrow.\n</formatted_text>",
+        "elapsedMs": 512,
+        "finishReason": "stop",
+        "usage": {
+          "promptTokens": 1208,
+          "completionTokens": 89,
+          "totalTokens": 1297
+        },
+        "usedFallback": false,
+        "contentPreserved": true,
+        "commas": 0
+      },
+      {
+        "index": 11,
+        "variant": "baseline",
+        "input": "Can we keep version 1.5.2 and try again at 3:30?",
+        "output": "Can we keep version 1.5.2 and try again at 3:30?",
+        "rawResponse": "<formatted_text>Can we keep version 1.5.2 and try again at 3:30?</formatted_text>",
+        "elapsedMs": 807,
+        "finishReason": "stop",
+        "usage": {
+          "promptTokens": 1216,
+          "completionTokens": 144,
+          "totalTokens": 1360
+        },
+        "usedFallback": false,
+        "contentPreserved": true,
+        "commas": 0
+      }
+    ]
+  },
+  "current": {
+    "recordedAt": "2026-10-07T05:49:10.061Z",
+    "model": "openai/gpt-oss-20b",
+    "results": [
+      {
+        "index": 0,
+        "variant": "current",
+        "input": "精度は上げたいんだけど速さも大事だからそこのバランスを取りたいな",
+        "output": "精度は上げたいんだけど、速さも大事だからそこのバランスを取りたいな。",
+        "rawResponse": "<formatted_text>精度は上げたいんだけど、速さも大事だからそこのバランスを取りたいな。</formatted_text>",
+        "elapsedMs": 525,
+        "finishReason": "stop",
+        "usage": {
+          "promptTokens": 522,
+          "completionTokens": 117
+        },
+        "usedFallback": false,
+        "lexicalMatch": true,
+        "questionMarksPreserved": true,
+        "insertionBoundaryPreserved": true,
+        "commas": 1
+      },
+      {
+        "index": 1,
+        "variant": "current",
+        "input": "それは違うと思うんだけどまだ決めたわけじゃないから一旦そのままにしておいて",
+        "output": "それは違うと思うんだけど、まだ決めたわけじゃないから一旦そのままにしておいて。",
+        "rawResponse": "<formatted_text>それは違うと思うんだけど、まだ決めたわけじゃないから一旦そのままにしておいて。</formatted_text>",
+        "elapsedMs": 568,
+        "finishReason": "stop",
+        "usage": {
+          "promptTokens": 525,
+          "completionTokens": 104
+        },
+        "usedFallback": false,
+        "lexicalMatch": true,
+        "questionMarksPreserved": true,
+        "insertionBoundaryPreserved": true,
+        "commas": 1
+      },
+      {
+        "index": 2,
+        "variant": "current",
+        "input": "明日の会議は午後3時でお願いしますそれと資料は僕が用意するね",
+        "output": "明日の会議は午後3時でお願いしますそれと資料は僕が用意するね",
+        "rawResponse": "<formatted_text>明日の会議は午後3時でお願いします、資料は僕が用意するね。</formatted_text>",
+        "elapsedMs": 598,
+        "finishReason": "stop",
+        "usage": {
+          "promptTokens": 518,
+          "completionTokens": 61
+        },
+        "usedFallback": true,
+        "fallbackReason": "content_changed",
+        "lexicalMatch": true,
+        "questionMarksPreserved": true,
+        "insertionBoundaryPreserved": true,
+        "commas": 0
+      },
+      {
+        "index": 3,
+        "variant": "current",
+        "input": "この設定だと動かないんだよねだから前の設定に戻してからもう一度試そう",
+        "output": "この設定だと動かないんだよね、だから前の設定に戻してからもう一度試そう。",
+        "rawResponse": "<formatted_text>この設定だと動かないんだよね、だから前の設定に戻してからもう一度試そう。</formatted_text>",
+        "elapsedMs": 307,
+        "finishReason": "stop",
+        "usage": {
+          "promptTokens": 522,
+          "completionTokens": 108
+        },
+        "usedFallback": false,
+        "lexicalMatch": true,
+        "questionMarksPreserved": true,
+        "insertionBoundaryPreserved": true,
+        "commas": 1
+      },
+      {
+        "index": 4,
+        "variant": "current",
+        "input": "今日は雨だけど明日は晴れると思うから予定はそのままでいいんじゃないかな",
+        "output": "今日は雨だけど、明日は晴れると思うから予定はそのままでいいんじゃないかな。",
+        "rawResponse": "<formatted_text>今日は雨だけど、明日は晴れると思うから予定はそのままでいいんじゃないかな。</formatted_text>",
+        "elapsedMs": 460,
+        "finishReason": "stop",
+        "usage": {
+          "promptTokens": 519,
+          "completionTokens": 56
+        },
+        "usedFallback": false,
+        "lexicalMatch": true,
+        "questionMarksPreserved": true,
+        "insertionBoundaryPreserved": true,
+        "commas": 1
+      },
+      {
+        "index": 5,
+        "variant": "current",
+        "input": "音声入力で入力されたテキストが勝手に敬語になったりして前後の文脈が切れてしまったりとか単語が抜け落ちたりする現象がちらほらあるのでそのあたりを改善したいなと思ってます",
+        "output": "音声入力で入力されたテキストが勝手に敬語になったりして前後の文脈が切れてしまったりとか単語が抜け落ちたりする現象がちらほらあるのでそのあたりを改善したいなと思ってます。",
+        "rawResponse": "<formatted_text>音声入力で入力されたテキストが勝手に敬語になったりして前後の文脈が切れてしまったりとか単語が抜け落ちたりする現象がちらほらあるのでそのあたりを改善したいなと思ってます。</formatted_text>",
+        "elapsedMs": 394,
+        "finishReason": "stop",
+        "usage": {
+          "promptTokens": 558,
+          "completionTokens": 89
+        },
+        "usedFallback": false,
+        "lexicalMatch": true,
+        "questionMarksPreserved": true,
+        "insertionBoundaryPreserved": true,
+        "commas": 0
+      },
+      {
+        "index": 6,
+        "variant": "current",
+        "input": "来週じゃなくて再来週の火曜日ね予算は15万円までで20万円には増やさないで",
+        "output": "来週じゃなくて再来週の火曜日ね、予算は15万円までで20万円には増やさないで。",
+        "rawResponse": "<formatted_text>来週じゃなくて再来週の火曜日ね、予算は15万円までで20万円には増やさないで。</formatted_text>",
+        "elapsedMs": 344,
+        "finishReason": "stop",
+        "usage": {
+          "promptTokens": 525,
+          "completionTokens": 96
+        },
+        "usedFallback": false,
+        "lexicalMatch": true,
+        "questionMarksPreserved": true,
+        "insertionBoundaryPreserved": true,
+        "commas": 1
+      },
+      {
+        "index": 7,
+        "variant": "current",
+        "input": "このまま進めていいのかなまだ承認してないから公開はしないでほしいんだけど",
+        "output": "このまま進めていいのかな、まだ承認してないから公開はしないでほしいんだけど。",
+        "rawResponse": "<formatted_text>このまま進めていいのかな、まだ承認してないから公開はしないでほしいんだけど。</formatted_text>",
+        "elapsedMs": 318,
+        "finishReason": "stop",
+        "usage": {
+          "promptTokens": 523,
+          "completionTokens": 92
+        },
+        "usedFallback": false,
+        "lexicalMatch": true,
+        "questionMarksPreserved": true,
+        "insertionBoundaryPreserved": true,
+        "commas": 1
+      },
+      {
+        "index": 8,
+        "variant": "current",
+        "input": "田中さんは確認しますって言ってたけど僕はまだ見てないんだよね",
+        "output": "田中さんは確認しますって言ってたけど、僕はまだ見てないんだよね。",
+        "rawResponse": "<formatted_text>田中さんは確認しますって言ってたけど、僕はまだ見てないんだよね。</formatted_text>",
+        "elapsedMs": 985,
+        "finishReason": "stop",
+        "usage": {
+          "promptTokens": 520,
+          "completionTokens": 147
+        },
+        "usedFallback": false,
+        "lexicalMatch": true,
+        "questionMarksPreserved": true,
+        "insertionBoundaryPreserved": true,
+        "commas": 1
+      },
+      {
+        "index": 9,
+        "variant": "current",
+        "input": "ではその案でお願いしますあとで僕も見ておくねよろしくお願いします",
+        "output": "では、その案でお願いしますあとで僕も見ておくねよろしくお願いします。",
+        "rawResponse": "<formatted_text>では、その案でお願いしますあとで僕も見ておくねよろしくお願いします。</formatted_text>",
+        "elapsedMs": 366,
+        "finishReason": "stop",
+        "usage": {
+          "promptTokens": 514,
+          "completionTokens": 85
+        },
+        "usedFallback": false,
+        "lexicalMatch": true,
+        "questionMarksPreserved": true,
+        "insertionBoundaryPreserved": true,
+        "commas": 1
+      },
+      {
+        "index": 10,
+        "variant": "current",
+        "input": "Please keep the current settings. I'll check the logs tomorrow.",
+        "output": "Please keep the current settings, I'll check the logs tomorrow.",
+        "rawResponse": "<formatted_text>Please keep the current settings, I'll check the logs tomorrow.</formatted_text>",
+        "elapsedMs": 284,
+        "finishReason": "stop",
+        "usage": {
+          "promptTokens": 508,
+          "completionTokens": 49
+        },
+        "usedFallback": false,
+        "lexicalMatch": true,
+        "questionMarksPreserved": true,
+        "insertionBoundaryPreserved": true,
+        "commas": 1
+      },
+      {
+        "index": 11,
+        "variant": "current",
+        "input": "Can we keep version 1.5.2 and try again at 3:30?",
+        "output": "Can we keep version 1.5.2 and try again at 3:30?",
+        "rawResponse": "<formatted_text>Can we keep version 1.5.2 and try again at 3:30?</formatted_text>",
+        "elapsedMs": 411,
+        "finishReason": "stop",
+        "usage": {
+          "promptTokens": 516,
+          "completionTokens": 57
+        },
+        "usedFallback": false,
+        "lexicalMatch": true,
+        "questionMarksPreserved": true,
+        "insertionBoundaryPreserved": true,
+        "commas": 0
+      },
+      {
+        "index": 12,
+        "variant": "current",
+        "input": "アミカルの設定はそのままにしておいて",
+        "output": "アミカルの設定はそのままにしておいて",
+        "rawResponse": "<formatted_text>アミカルの設定はそのままにしておいて</formatted_text>",
+        "elapsedMs": 543,
+        "finishReason": "stop",
+        "usage": {
+          "promptTokens": 520,
+          "completionTokens": 97
+        },
+        "usedFallback": false,
+        "lexicalMatch": true,
+        "questionMarksPreserved": true,
+        "insertionBoundaryPreserved": true,
+        "commas": 0
+      },
+      {
+        "index": 13,
+        "variant": "current",
+        "input": "ill check tomorrow",
+        "output": " I'll check tomorrow.",
+        "rawResponse": "<formatted_text> I'll check tomorrow.</formatted_text>",
+        "elapsedMs": 461,
+        "finishReason": "stop",
+        "usage": {
+          "promptTokens": 511,
+          "completionTokens": 42
+        },
+        "usedFallback": false,
+        "lexicalMatch": true,
+        "questionMarksPreserved": true,
+        "insertionBoundaryPreserved": true,
+        "commas": 0
+      }
+    ]
+  }
+}

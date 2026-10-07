@@ -33,7 +33,8 @@ export class OpenRouterProvider implements FormattingProvider {
       const { text, context } = params;
 
       // Construct the formatter prompt using the extracted function
-      const { systemPrompt, userPrompt } = constructFormatterPrompt(context);
+      const { systemPrompt, userPrompt, formattingContext } =
+        constructFormatterPrompt(context);
 
       // Build user prompt with context
       const userPromptContent = userPrompt(text);
@@ -74,7 +75,11 @@ export class OpenRouterProvider implements FormattingProvider {
       });
 
       // Extract formatted text from XML tags, with original input as fallback
-      const extraction = extractFormattedText(aiResponse, text);
+      const extraction = extractFormattedText(
+        aiResponse,
+        text,
+        formattingContext,
+      );
 
       if (extraction.usedFallback) {
         logger.pipeline.warn(

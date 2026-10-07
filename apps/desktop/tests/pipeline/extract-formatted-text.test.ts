@@ -50,4 +50,83 @@ describe("extractFormattedText", () => {
       reason: "whitespace_only",
     });
   });
+
+  it.each([
+    [
+      "お願いしますそれと資料は僕が用意するね",
+      "お願いします、資料は僕が用意するね。",
+    ],
+    ["まだ迷ってるんだよね", "まだ迷っています。"],
+    ["今やる？", "今やる。"],
+    ["1.5秒でNew Yorkに送る", "15秒でNewYorkに送る。"],
+    ["アミカルそれと資料を確認する", "Amical資料を確認する。"],
+    ["アミカルアプリの設定を確認する", "Amicalの設定を確認する。"],
+  ])("rejects a dialogue rewrite of %s", (original, formatted) => {
+    expect(
+      extractFormattedText(
+        `<formatted_text>${formatted}</formatted_text>`,
+        original,
+        {
+          appType: "default",
+          style: "dialogue",
+          vocabulary: ["Amical"],
+        },
+      ),
+    ).toEqual({
+      text: original,
+      usedFallback: true,
+      reason: "content_changed",
+    });
+  });
+
+  it("allows punctuation without changing registered words", () => {
+    const result = extractFormattedText(
+      "<formatted_text>Amicalの設定なんだけど、このままでいいのかな？</formatted_text>",
+      "Amicalの設定なんだけどこのままでいいのかな",
+      { appType: "default", style: "dialogue", vocabulary: ["Amical"] },
+    );
+    expect(result.usedFallback).toBe(false);
+    expect(result.text).toBe("Amicalの設定なんだけど、このままでいいのかな？");
+  });
+
+  it("does not apply the dialogue gate to an explicit organize style", () => {
+    expect(
+      extractFormattedText(
+        "<formatted_text>## 今日の予定\n会議</formatted_text>",
+        "今日の予定は会議",
+        {
+          appType: "notes",
+          style: "organize",
+        },
+      ).usedFallback,
+    ).toBe(false);
+  });
+
+  it.each(["", "<formatted_text>", "<formatted_text> </formatted_text>"])(
+    "preserves insertion spacing when formatting fails: %s",
+    (response) => {
+      expect(
+        extractFormattedText(response, "ill check tomorrow", {
+          appType: "default",
+          style: "dialogue",
+          beforeText: "Hello team,",
+        }).text,
+      ).toBe(" ill check tomorrow");
+    },
+  );
+
+  it("preserves insertion spacing at a trusted English punctuation boundary", () => {
+    const result = extractFormattedText(
+      "<formatted_text>I'll check tomorrow.</formatted_text>",
+      "ill check tomorrow",
+      {
+        appType: "default",
+        style: "dialogue",
+        beforeText: "Hello team,",
+      },
+    );
+    expect(`Hello team,${result.text}`).toBe(
+      "Hello team, I'll check tomorrow.",
+    );
+  });
 });

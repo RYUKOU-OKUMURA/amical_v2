@@ -21,7 +21,8 @@ export class OllamaFormatter implements FormattingProvider {
       const { text, context } = params;
 
       // Construct the formatter prompt using the same function as OpenRouter
-      const { systemPrompt, userPrompt } = constructFormatterPrompt(context);
+      const { systemPrompt, userPrompt, formattingContext } =
+        constructFormatterPrompt(context);
       const userPromptContent = userPrompt(text);
       const requestPayload = {
         provider: this.name,
@@ -70,7 +71,11 @@ export class OllamaFormatter implements FormattingProvider {
       });
 
       // Extract formatted text from XML tags, with original input as fallback
-      const extraction = extractFormattedText(aiResponse, text);
+      const extraction = extractFormattedText(
+        aiResponse,
+        text,
+        formattingContext,
+      );
 
       if (extraction.usedFallback) {
         logger.pipeline.warn(

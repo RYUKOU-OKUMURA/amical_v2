@@ -1278,7 +1278,7 @@ export class TranscriptionService {
 
       const duration = performance.now() - startTime;
 
-      logger.transcription.info("Text formatted successfully", {
+      logger.transcription.info("Formatting completed", {
         originalLength: text.length,
         formattedLength: formattedText.length,
         formattingDuration: duration,

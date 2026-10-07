@@ -6,6 +6,7 @@ import { getUserAgent } from "../../../utils/http-client";
 import { extractFormattedText } from "./extract-formatted-text";
 import { constructFormatterPrompt } from "./formatter-prompt";
 import { calculateFormattingMaxTokens } from "../../utils/latency-limits";
+import { requestGroqFormatting } from "./groq-formatting-request";
 
 export class OpenAICompatibleFormatter implements FormattingProvider {
   readonly name = "openai-compatible";
@@ -14,7 +15,7 @@ export class OpenAICompatibleFormatter implements FormattingProvider {
   private baseURL: string;
 
   constructor(
-    apiKey: string,
+    private apiKey: string,
     baseURL: string,
     private model: string,
   ) {
@@ -33,7 +34,8 @@ export class OpenAICompatibleFormatter implements FormattingProvider {
   async format(params: FormatParams): Promise<string> {
     try {
       const { text, context } = params;
-      const { systemPrompt, userPrompt } = constructFormatterPrompt(context);
+      const { systemPrompt, userPrompt, formattingContext } =
+        constructFormatterPrompt(context);
       const userPromptContent = userPrompt(text);
       const messages: CoreMessage[] = [
         {
@@ -56,14 +58,33 @@ export class OpenAICompatibleFormatter implements FormattingProvider {
 
       logger.pipeline.debug("Formatting LLM request payload", requestPayload);
 
-      const { text: aiResponse } = await generateText({
-        model: this.provider(this.model),
-        messages: requestPayload.messages,
-        temperature: requestPayload.temperature,
-        maxTokens: requestPayload.maxTokens,
-        maxRetries: 0,
-        abortSignal: params.signal,
-      });
+      // Groq GPT-OSS defaults to medium reasoning, which can exhaust the
+      // short dictation output budget before producing any formatted text.
+      const useLowReasoning =
+        new URL(this.baseURL).hostname === "api.groq.com" &&
+        ["openai/gpt-oss-20b", "openai/gpt-oss-120b"].includes(this.model);
+      const {
+        text: aiResponse,
+        finishReason,
+        usage,
+      } = useLowReasoning
+        ? await requestGroqFormatting({
+            apiKey: this.apiKey,
+            baseURL: this.baseURL,
+            model: this.model,
+            messages,
+            maxTokens: requestPayload.maxTokens,
+            signal: params.signal,
+            userAgent: getUserAgent(),
+          })
+        : await generateText({
+            model: this.provider(this.model),
+            messages: requestPayload.messages,
+            temperature: requestPayload.temperature,
+            maxTokens: requestPayload.maxTokens,
+            maxRetries: 0,
+            abortSignal: params.signal,
+          });
 
       logger.pipeline.debug("Formatting LLM raw response", {
         provider: this.name,
@@ -71,7 +92,21 @@ export class OpenAICompatibleFormatter implements FormattingProvider {
         rawResponse: aiResponse,
       });
 
-      const extraction = extractFormattedText(aiResponse, text);
+      const extraction = extractFormattedText(
+        aiResponse,
+        text,
+        formattingContext,
+      );
+
+      logger.pipeline.info("Formatting response received", {
+        model: this.model,
+        finishReason,
+        usedFallback: extraction.usedFallback,
+        inputLength: text.length,
+        outputLength: extraction.text.length,
+        promptTokens: usage.promptTokens,
+        completionTokens: usage.completionTokens,
+      });
 
       if (extraction.usedFallback) {
         logger.pipeline.warn(
@@ -79,6 +114,7 @@ export class OpenAICompatibleFormatter implements FormattingProvider {
             model: this.model,
             reason: extraction.reason,
             rawResponseLength: aiResponse.length,
+            finishReason,
           },
           "Formatting XML extraction failed, returning original text",
         );

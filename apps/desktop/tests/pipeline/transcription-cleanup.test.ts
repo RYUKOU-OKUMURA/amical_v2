@@ -58,18 +58,30 @@ describe("transcription-cleanup", () => {
     ).toBe("句読点とか句読点。");
   });
 
-  it("adds conservative Japanese punctuation hints to long final dictation", () => {
+  it("adds only terminal punctuation to unpunctuated Japanese dictation", () => {
     expect(
       applyLightweightTranscriptionCleanup(
         "句読点がなかなか入らないね音声入力中のプレビューにたまに句読点が表示されるんだけど最終の貼り付けテキストには反映されてなかったりするからちなみにこれも音声入力で入れてるテキストねこんな感じになる",
         { language: "ja" },
       ),
     ).toBe(
-      "句読点がなかなか入らないね。音声入力中のプレビューにたまに句読点が表示されるんだけど、最終の貼り付けテキストには反映されてなかったりするから。ちなみに、これも音声入力で入れてるテキストね。こんな感じになる。",
+      "句読点がなかなか入らないね音声入力中のプレビューにたまに句読点が表示されるんだけど最終の貼り付けテキストには反映されてなかったりするからちなみにこれも音声入力で入れてるテキストねこんな感じになる。",
     );
   });
 
-  it("keeps a punctuated chunk transcript when a final pass drops punctuation", () => {
+  it.each([
+    "ご確認くださいませ",
+    "確認してくださいね",
+    "子ねこの世話をする",
+    "やけどした",
+    "昨日のできごとを話したい",
+  ])("does not insert punctuation inside %s", (input) => {
+    expect(
+      applyLightweightTranscriptionCleanup(input, { language: "ja" }),
+    ).toBe(`${input}。`);
+  });
+
+  it("keeps a punctuated chunk transcript when only Japanese punctuation changes", () => {
     expect(
       shouldPreservePunctuatedTranscript(
         "句読点がなかなか入らないね。音声入力中のプレビューでは表示されるんだけど、最終には反映されない。",
@@ -77,6 +89,44 @@ describe("transcription-cleanup", () => {
       ),
     ).toBe(true);
   });
+
+  it.each([
+    {
+      change: "a recognized word",
+      current: "現在の制度をもう少し上げたいです。入力速度は維持してください。",
+      candidate: "現在の精度をもう少し上げたいです入力速度は維持してください",
+    },
+    {
+      change: "a content clause",
+      current:
+        "今回の依頼は精度を上げることです。速度と自然さを両立してください。",
+      candidate: "今回の依頼は精度を上げることです自然さを保ってください",
+    },
+    {
+      change: "a decimal number",
+      current:
+        "処理時間は12秒です。これなら速度を保ちながら品質を改善できます。",
+      candidate:
+        "処理時間は1.2秒ですこれなら速度を保ちながら品質を改善できます",
+    },
+    {
+      change: "punctuation inside code",
+      current: "設定はversion.v3を選びます。変更する前に内容を比べてください。",
+      candidate: "設定はversionv3を選びます変更する前に内容を比べてください",
+    },
+    {
+      change: "a word space",
+      current: "New Yorkで打ち合わせをします。予定をもう一度確認してください。",
+      candidate: "NewYorkで打ち合わせをします予定をもう一度確認してください",
+    },
+  ])(
+    "does not reject a final pass that changes $change",
+    ({ current, candidate }) => {
+      expect(shouldPreservePunctuatedTranscript(current, candidate)).toBe(
+        false,
+      );
+    },
+  );
 
   it("accepts a final pass when punctuation is not materially worse", () => {
     expect(

@@ -4,24 +4,7 @@ const JAPANESE_SCRIPT_PATTERN = /[\u3040-\u30ff\u3400-\u9fff]/u;
 const JAPANESE_CHAR_PATTERN = /[\u3040-\u30ff\u3400-\u9fff]/;
 const TERMINAL_PUNCTUATION_PATTERN = /[。！？!?]$/u;
 const MEANINGFUL_PUNCTUATION_PATTERN = /[、。！？!?.,]/gu;
-const JAPANESE_DISCOURSE_MARKER_PATTERN = new RegExp(
-  `([^、。！？!?\\s])(?=(ちなみに)${JAPANESE_CHAR_PATTERN.source})`,
-  "gu",
-);
-const JAPANESE_DISCOURSE_COMMA_PATTERN = new RegExp(
-  `(^|[、。！？!?])ちなみに(?=${JAPANESE_CHAR_PATTERN.source})`,
-  "gu",
-);
-const JAPANESE_SOFT_SENTENCE_END_PATTERN = new RegExp(
-  `(ないね|ですね|ますね|だね|ください|お願いします)(?=(?![と、。！？!?])${JAPANESE_CHAR_PATTERN.source})`,
-  "gu",
-);
-const JAPANESE_TRAILING_NE_PATTERN =
-  /ね(?=(こんな|これ|この|そう|それ|あと|ちなみに))/gu;
-const JAPANESE_CONNECTIVE_COMMA_PATTERN = new RegExp(
-  `(だけど|けど|ですが|けれども|けれど|なので|ので)(?=${JAPANESE_CHAR_PATTERN.source})`,
-  "gu",
-);
+const JAPANESE_PUNCTUATION_PATTERN = /[、。！？]/gu;
 const LONG_FORM_FILLER_REPEAT_PATTERN =
   /(^|[\s、。！？!?])(?:では[、。]?\s*){2,}/gu;
 const ISOLATED_LONG_DASH_REPEAT_PATTERN =
@@ -86,15 +69,6 @@ function normalizeTranscriptionSurface(text: string): string {
     .replace(/\s+([、。！？!?.,])/g, "$1")
     .replace(/([、。！？!?])\s+/g, "$1")
     .trim();
-}
-
-function addJapanesePunctuationHints(text: string): string {
-  return text
-    .replace(JAPANESE_DISCOURSE_MARKER_PATTERN, "$1。")
-    .replace(JAPANESE_DISCOURSE_COMMA_PATTERN, "$1ちなみに、")
-    .replace(JAPANESE_SOFT_SENTENCE_END_PATTERN, "$1。")
-    .replace(JAPANESE_TRAILING_NE_PATTERN, "ね。")
-    .replace(JAPANESE_CONNECTIVE_COMMA_PATTERN, "$1、");
 }
 
 function compactForLongFormCleanup(text: string): string {
@@ -261,6 +235,15 @@ export function shouldPreservePunctuatedTranscript(
     return false;
   }
 
+  // Punctuation cannot decide between different recognition results. Keep
+  // ASCII punctuation and word spaces: they can be part of numbers or code.
+  if (
+    current.replace(JAPANESE_PUNCTUATION_PATTERN, "") !==
+    candidate.replace(JAPANESE_PUNCTUATION_PATTERN, "")
+  ) {
+    return false;
+  }
+
   const currentPunctuation = countMeaningfulTranscriptionPunctuation(current);
   const candidatePunctuation =
     countMeaningfulTranscriptionPunctuation(candidate);
@@ -307,8 +290,8 @@ export function applyTranscriptionCleanupIfEnabled(
 
 /**
  * Deterministic cleanup for final dictation text when LLM formatting is
- * disabled. This stays conservative, but adds a few Japanese punctuation hints
- * around common dictation boundaries so pasted text is not one long run-on.
+ * disabled. Normalize the surface and terminal punctuation without guessing
+ * sentence boundaries inside Japanese words or phrases.
  */
 export function applyLightweightTranscriptionCleanup(
   text: string,
@@ -326,7 +309,6 @@ export function applyLightweightTranscriptionCleanup(
 
   cleaned = normalizeJapaneseSpacing(cleaned);
   cleaned = normalizeJapanesePunctuation(cleaned);
-  cleaned = addJapanesePunctuationHints(cleaned);
 
   if (!TERMINAL_PUNCTUATION_PATTERN.test(cleaned)) {
     cleaned += "。";

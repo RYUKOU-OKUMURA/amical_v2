@@ -43,6 +43,8 @@ export interface FullAudioTranscribeParams {
 
 export interface TranscriptionOutput {
   text: string;
+  /** Replace the live preview only. Never append this snapshot to text. */
+  previewText?: string;
   detectedLanguage?: string;
 }
 

@@ -2,6 +2,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { spawn } from "node:child_process";
+import { createTranscription } from "../../src/db/transcriptions";
 import { TranscriptionService } from "../../src/services/transcription-service";
 import { ModelService } from "../../src/services/model-service";
 import { getSpeechModelSelectionKey } from "../../src/utils/model-selection";
@@ -62,6 +63,70 @@ function setup() {
   );
   return { child, model, vad, svc };
 }
+it("previews the latest Haas snapshot without committing it to prompts or history", async () => {
+  const { svc, child } = setup();
+  const haas = svc["haasProvider"];
+  const transcribe = vi.spyOn(haas, "transcribe");
+  const flush = vi.spyOn(haas, "flush");
+  svc["persistCompletedTranscriptionInBackground"] = vi.fn();
+  const frame = { sessionId: "A", audioChunk: Float32Array.of(1) };
+  expect(await svc.processStreamingChunk(frame)).toBe("");
+  child.stdout.write("READY\n途中\n");
+  expect(await svc.processStreamingChunk(frame)).toBe("途中");
+  expect(await svc.processStreamingChunk(frame)).toBe("途中");
+  child.stdout.write("途中の文\n修正した文\n");
+  expect(await svc.processStreamingChunk(frame)).toBe("修正した文");
+  const result = svc.finalizeSession({ sessionId: "A" });
+  await vi.waitFor(() => expect(flush).toHaveBeenCalledOnce());
+  child.stdout.write("最後の途中文\n確定です。\n");
+  child.emit("close", 0);
+  expect(await result).toBe("確定です。");
+  for (const context of [
+    ...transcribe.mock.calls.map(([params]) => params.context),
+    flush.mock.calls[0][0],
+  ]) {
+    expect(context?.previousChunk).toBeUndefined();
+    expect(context?.aggregatedTranscription).toBeUndefined();
+  }
+  expect(svc["persistCompletedTranscriptionInBackground"]).toHaveBeenCalledWith(
+    expect.objectContaining({ completeTranscription: "確定です。" }),
+  );
+});
+
+it("rejects a failed Haas flush without returning or saving the preview", async () => {
+  const { svc, child } = setup();
+  const frame = { sessionId: "A", audioChunk: Float32Array.of(1) };
+  await svc.processStreamingChunk(frame);
+  child.stdout.write("READY\n途中\n");
+  expect(await svc.processStreamingChunk(frame)).toBe("途中");
+  child.emit("close", 1);
+  await expect(svc.finalizeSession({ sessionId: "A" })).rejects.toThrow(
+    "Unexpected exit",
+  );
+  expect(createTranscription).toHaveBeenCalledWith(
+    expect.objectContaining({ text: "" }),
+  );
+});
+
+it("discards a Haas preview cancelled during transcribe", async () => {
+  const { svc } = setup();
+  const haas = svc["haasProvider"];
+  let cancel!: Promise<void>;
+  vi.spyOn(haas, "transcribe").mockImplementationOnce(async () => {
+    cancel = svc.cancelStreamingSession("A");
+    return { text: "", previewText: "途中" };
+  });
+  const audioChunk = Float32Array.of(1);
+  expect(await svc.processStreamingChunk({ sessionId: "A", audioChunk })).toBe(
+    "",
+  );
+  await cancel;
+  expect(await svc.processStreamingChunk({ sessionId: "B", audioChunk })).toBe(
+    "",
+  );
+  await svc.cancelStreamingSession("B");
+});
+
 it("drops cancelled audio still awaiting VAD", async () => {
   const { svc, vad, child } = setup();
   let release!: () => void;

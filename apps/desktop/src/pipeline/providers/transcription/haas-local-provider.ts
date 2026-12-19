@@ -4,6 +4,7 @@ import type {
   FullAudioTranscribeParams,
   TranscribeContext,
   TranscribeParams,
+  TranscriptionOutput,
   TranscriptionProvider,
 } from "../../core/pipeline-types";
 import { AppError, ErrorCodes } from "../../../types/error";
@@ -114,6 +115,7 @@ function start(config: HaasConfig, wav?: string) {
         frames++;
         write(frame);
       }
+      return last;
     },
     async finish(length = 0) {
       if (error) throw error;
@@ -155,9 +157,12 @@ export class HaasLocalProvider implements TranscriptionProvider {
   async warmup(sessionId?: string) {
     await this.open(sessionId);
   }
-  async transcribe({ audioData, context }: TranscribeParams) {
-    (await this.open(context.sessionId)).push(audioData);
-    return { text: "", detectedLanguage: "ja" };
+  async transcribe({
+    audioData,
+    context,
+  }: TranscribeParams): Promise<TranscriptionOutput> {
+    const previewText = (await this.open(context.sessionId)).push(audioData);
+    return { text: "", previewText, detectedLanguage: "ja" };
   }
   async flush({ sessionId: id = "" }: TranscribeContext = {}) {
     const pending = this.streams.get(id);

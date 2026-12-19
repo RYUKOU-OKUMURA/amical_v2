@@ -571,6 +571,9 @@ export class TranscriptionService {
         frameSize: audioChunk.length,
         hadTranscription: chunkResult.text.length > 0,
       });
+      if (chunkResult.previewText !== undefined) {
+        return ended() ? "" : chunkResult.previewText;
+      }
     } finally {
       // Release transcription mutex - always release even on error
       this.transcriptionMutex.release();

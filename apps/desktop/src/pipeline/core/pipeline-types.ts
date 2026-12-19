@@ -106,8 +106,6 @@ export interface StreamingPipelineContext extends PipelineContext {
 
 // Session data for streaming transcription
 export interface StreamingSession {
-  // Keep a model change from redirecting an in-flight recording to the cloud.
-  provider?: TranscriptionProvider;
   context: StreamingPipelineContext;
   transcriptionResults: string[]; // Accumulate all transcription chunks
   detectedLanguage?: string;

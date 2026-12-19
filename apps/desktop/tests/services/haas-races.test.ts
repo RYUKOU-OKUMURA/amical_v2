@@ -13,6 +13,11 @@ vi.mock("../../src/db/models", () => ({ modelExists: async () => false }));
 vi.mock("../../src/db/vocabulary", () => ({ getVocabulary: async () => [] }));
 vi.mock("../../src/db/transcriptions", () => ({
   createTranscription: vi.fn(),
+  getTranscriptionById: async () => ({
+    audioFile: process.execPath,
+    text: "旧",
+  }),
+  updateTranscription: vi.fn(),
 }));
 vi.mock("../../src/db/daily-stats", () => ({ incrementDailyStats: vi.fn() }));
 afterEach(() => {
@@ -30,6 +35,7 @@ function setup() {
   vi.mocked(spawn).mockReturnValue(child as never);
   const model = { getSelectedModel: vi.fn(async () => "haas-ja-v1.5") };
   const vad = {
+    reset: vi.fn(),
     processAudioFrame: vi.fn(async () => ({
       probability: 1,
       isSpeaking: true,
@@ -47,7 +53,7 @@ function setup() {
       getFormatterConfig: async () => null,
       getTranscriptionSettings: async () => ({}),
     } as never,
-    {} as never,
+    { trackTranscriptionCompleted: vi.fn() } as never,
     null,
     null,
   );
@@ -122,4 +128,78 @@ it("does not reopen a cancelled or finalized session for a late chunk", async ()
     audioChunk: Float32Array.of(2),
   });
   expect(spawn).toHaveBeenCalledTimes(1);
+});
+
+it("pins Haas before the first frame and persists its model after a switch", async () => {
+  const { svc, model } = setup();
+  const haas = svc["haasProvider"];
+  vi.spyOn(haas, "warmup").mockResolvedValue();
+  const local = vi
+    .spyOn(haas, "transcribe")
+    .mockResolvedValue({ text: "", detectedLanguage: "ja" });
+  const flush = vi
+    .spyOn(haas, "flush")
+    .mockResolvedValue({ text: "録音", detectedLanguage: "ja" });
+  const remote = vi
+    .spyOn(svc["groqProvider"], "transcribe")
+    .mockResolvedValue({ text: "" });
+  svc["persistCompletedTranscriptionInBackground"] = vi.fn();
+  const warmup = svc.warmupActiveProvider("A");
+  model.getSelectedModel.mockResolvedValue("groq-whisper-large-v3");
+  await warmup;
+  await svc.processStreamingChunk({
+    sessionId: "A",
+    audioChunk: Float32Array.of(1),
+  });
+  expect(remote).not.toHaveBeenCalled();
+  expect(local).toHaveBeenCalledOnce();
+  await svc["selectProvider"]();
+  await svc.finalizeSession({ sessionId: "A" });
+  expect(flush).toHaveBeenCalledOnce();
+  expect(svc["persistCompletedTranscriptionInBackground"]).toHaveBeenCalledWith(
+    expect.objectContaining({ selectedSpeechModelId: "haas-ja-v1.5" }),
+  );
+});
+it("transcribes a complete recording while a Haas WAV retry is pending", async () => {
+  const { svc, vad } = setup();
+  svc["readWavAsFloat32"] = vi.fn(async () => Float32Array.of(0));
+  svc["persistCompletedTranscriptionInBackground"] = vi.fn();
+  const haas = svc["haasProvider"];
+  let release!: () => void;
+  vi.spyOn(haas, "transcribeFullAudio").mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        release = () => resolve({ text: "履歴", detectedLanguage: "ja" });
+      }),
+  );
+  vi.spyOn(haas, "warmup").mockResolvedValue();
+  const frames: number[] = [];
+  vi.spyOn(haas, "transcribe").mockImplementation(async ({ audioData }) => {
+    frames.push(...audioData);
+    return { text: "", detectedLanguage: "ja" };
+  });
+  vi.spyOn(haas, "flush").mockResolvedValue({
+    text: "録音",
+    detectedLanguage: "ja",
+  });
+  const retry = svc.retryTranscription(1);
+  await vi.waitFor(() => expect(release).toBeDefined());
+  try {
+    await svc.warmupActiveProvider("B");
+    const recording = (async () => {
+      for (const n of [1, 2, 3])
+        await svc.processStreamingChunk({
+          sessionId: "B",
+          audioChunk: Float32Array.of(n),
+        });
+      return svc.finalizeSession({ sessionId: "B" });
+    })();
+    await vi.waitFor(() => expect(frames).toEqual([1, 2, 3]), { timeout: 500 });
+    expect(await recording).toContain("録音");
+    expect(vad.reset).not.toHaveBeenCalled();
+    expect(vad.processAudioFrame).toHaveBeenCalledTimes(3);
+  } finally {
+    release();
+    await retry;
+  }
 });

@@ -85,6 +85,11 @@ interface CompletedTranscriptionPersistenceJob {
 }
 
 const AUDIO_FRAME_SIZE = 512;
+
+interface SpeechSelection {
+  selectedSpeechModelId: string | null;
+  provider: TranscriptionProvider;
+}
 const AUDIO_SAMPLE_RATE = 16000;
 const MIN_ACCEPTABLE_FINAL_PASS_LENGTH_RATIO = 0.45;
 const MIN_ACCEPTABLE_LOW_LATENCY_FINAL_PASS_LENGTH_RATIO = 0.55;
@@ -104,11 +109,17 @@ export class TranscriptionService {
   private endedSessions = new Set<string>();
   private endRecording(id: string) {
     this.endedSessions.add(id);
-    if (this.recordingId === id) this.recordingId = null;
+    if (this.recordingId === id) {
+      this.recordingId = null;
+      this.recordingSelection = undefined;
+    }
   }
 
   private aquaProvider: AquaProvider;
-  private streamingSessions = new Map<string, StreamingSession>();
+  private streamingSessions = new Map<
+    string,
+    StreamingSession & SpeechSelection
+  >();
   private vadService: VADService | null;
   private settingsService: SettingsService;
   private vadMutex: Mutex;
@@ -118,7 +129,7 @@ export class TranscriptionService {
   private modelService: ModelService;
   private modelWasPreloaded: boolean = false;
   private loggedVadFallback = false;
-  private currentSpeechModelId: string | null = null;
+  private recordingSelection?: Promise<SpeechSelection>;
 
   constructor(
     modelService: ModelService,
@@ -151,8 +162,12 @@ export class TranscriptionService {
    */
   async warmupActiveProvider(sessionId?: string): Promise<void> {
     this.endedSessions.clear();
-    this.recordingId = sessionId;
-    const provider = await this.selectProvider();
+    if (this.recordingId !== sessionId || !this.recordingSelection) {
+      this.recordingId = sessionId;
+      // Publish the promise before yielding so early audio shares the same selection.
+      this.recordingSelection = this.captureSpeechSelection();
+    }
+    const { provider } = await this.recordingSelection;
     if (this.recordingId !== sessionId) return;
     if (provider === this.haasProvider)
       await this.haasProvider.warmup(sessionId);
@@ -162,6 +177,14 @@ export class TranscriptionService {
   /**
    * Select the appropriate transcription provider based on the selected model
    */
+  private async captureSpeechSelection(): Promise<SpeechSelection> {
+    const selectedSpeechModelId = await this.modelService.getSelectedModel();
+    return {
+      selectedSpeechModelId,
+      provider: await this.selectProvider(selectedSpeechModelId),
+    };
+  }
+
   private async selectProvider(
     selection?: string | null,
   ): Promise<TranscriptionProvider> {
@@ -169,7 +192,6 @@ export class TranscriptionService {
       selection === undefined
         ? await this.modelService.getSelectedModel()
         : selection;
-    this.currentSpeechModelId = selectedModelId;
 
     if (selectedModelId === "haas-ja-v1.5") {
       return this.haasProvider;
@@ -432,6 +454,8 @@ export class TranscriptionService {
     try {
       if (ended()) return "";
       if (!session) {
+        const selection = await (this.recordingSelection ??
+          this.captureSpeechSelection());
         const context = await this.buildContext();
         const streamingContext: StreamingPipelineContext = {
           ...context,
@@ -454,6 +478,7 @@ export class TranscriptionService {
           this.nativeBridge?.getAccessibilityContext() ?? null;
 
         session = {
+          ...selection,
           context: streamingContext,
           transcriptionResults: [],
           firstChunkReceivedAt: performance.now(),
@@ -496,7 +521,7 @@ export class TranscriptionService {
       );
 
       // Select the appropriate provider
-      const provider = (session.provider ??= await this.selectProvider());
+      const { provider } = session;
       if (ended()) return "";
       if (provider === this.haasProvider)
         session.context.sharedData.userPreferences.language = "ja";
@@ -650,7 +675,7 @@ export class TranscriptionService {
           activeProfile,
         );
 
-        const provider = session.provider ?? (await this.selectProvider());
+        const { provider } = session;
         if (provider !== this.haasProvider) this.haasProvider.reset(sessionId);
         providerForFinalPass = provider;
         usedCloudProvider = provider.name === "amical-cloud";
@@ -797,7 +822,7 @@ export class TranscriptionService {
         detectedLanguage,
         audioFilePath,
         usedCloudProvider,
-        selectedSpeechModelId: this.currentSpeechModelId,
+        selectedSpeechModelId: session.selectedSpeechModelId,
         formattingModel,
         formattingUsed,
         formattingDuration,
@@ -1538,7 +1563,12 @@ export class TranscriptionService {
   private async computeVadProbabilitiesForAudio(
     audioData: Float32Array,
   ): Promise<number[]> {
-    const frames = this.splitAudioFrames(audioData);
+    return this.computeVadProbabilities(this.splitAudioFrames(audioData));
+  }
+
+  private async computeVadProbabilities(
+    frames: Float32Array[],
+  ): Promise<number[]> {
     if (!this.vadService) {
       return new Array(frames.length).fill(1);
     }
@@ -1597,31 +1627,12 @@ export class TranscriptionService {
       formatterConfig?.enabled &&
       isAmicalCloudSelectionValue(formatterConfig.modelId);
 
-    // Split audio into 512-sample frames for per-frame VAD
-    const FRAME_SIZE = 512;
-    const frames: Float32Array[] = [];
-    for (let offset = 0; offset < audioData.length; offset += FRAME_SIZE) {
-      frames.push(
-        audioData.subarray(
-          offset,
-          Math.min(offset + FRAME_SIZE, audioData.length),
-        ),
-      );
-    }
-
-    // Compute per-frame VAD probabilities (batch under one vadMutex acquisition)
-    const vadProbs: number[] = [];
-    if (this.vadService) {
-      await this.vadMutex.runExclusive(async () => {
-        this.vadService!.reset();
-        for (const frame of frames) {
-          const result = await this.vadService!.processAudioFrame(frame);
-          vadProbs.push(result.probability);
-        }
-      });
-    } else {
-      vadProbs.push(...new Array(frames.length).fill(1));
-    }
+    // Haas reads the original WAV in an independent process, without streaming VAD or buffers.
+    const independentRetry = selectedModelId === "haas-ja-v1.5";
+    const frames = independentRetry ? [] : this.splitAudioFrames(audioData);
+    const vadProbs = independentRetry
+      ? []
+      : await this.computeVadProbabilities(frames);
 
     logger.transcription.info("Starting transcription retry", {
       transcriptionId,
@@ -1638,7 +1649,7 @@ export class TranscriptionService {
     );
     let usedCloudProvider = false;
 
-    await this.transcriptionMutex.acquire();
+    if (!independentRetry) await this.transcriptionMutex.acquire();
     try {
       const provider = await this.selectProvider(selectedModelId);
       usedCloudProvider = provider.name === "amical-cloud";
@@ -1736,7 +1747,7 @@ export class TranscriptionService {
         );
       }
     } finally {
-      this.transcriptionMutex.release();
+      if (!independentRetry) this.transcriptionMutex.release();
     }
 
     let rawTranscription = transcriptionResults.join("");
@@ -1936,6 +1947,7 @@ export class TranscriptionService {
    */
   stopHaasProcesses() {
     this.recordingId = null;
+    this.recordingSelection = undefined;
     this.endedSessions.clear();
     this.haasProvider.dispose();
   }

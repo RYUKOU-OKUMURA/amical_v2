@@ -9,8 +9,11 @@ import { AppManager } from "./core/app-manager";
 import { isWindows } from "../utils/platform";
 import { ServiceManager } from "./managers/service-manager";
 
-const APP_BUNDLE_ID = "ai.amical.remake.desktop";
-const APP_PROTOCOL = "amical-remake";
+const trial = app.getName() === "Amical remake trial";
+const APP_BUNDLE_ID = trial
+  ? "ai.amical.remake.trial.desktop"
+  : "ai.amical.remake.desktop";
+const APP_PROTOCOL = trial ? "amical-remake-trial" : "amical-remake";
 
 // Setup renderer logging relay (allows renderer to send logs to main process)
 ipcMain.handle(

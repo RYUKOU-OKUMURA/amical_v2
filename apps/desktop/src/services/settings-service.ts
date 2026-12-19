@@ -1,3 +1,4 @@
+import { validateHaasConfig, type HaasConfig } from "./haas-config";
 import { app } from "electron";
 import { EventEmitter } from "events";
 import { FormatterConfig } from "../types/formatter";
@@ -209,9 +210,30 @@ export class SettingsService extends EventEmitter {
     await updateSettingsSection("shortcuts", dataToStore);
   }
 
-  /**
-   * Get model providers configuration
-   */
+  async getHaasLocalConfig(): Promise<HaasConfig> {
+    return {
+      mode: "verbatim",
+      ...(await this.getModelProvidersConfig())?.haasLocal,
+    };
+  }
+
+  async setHaasLocalConfig(config: HaasConfig) {
+    const haasLocal = validateHaasConfig(config);
+    await this.setModelProvidersConfig({
+      ...(await this.getModelProvidersConfig()),
+      haasLocal,
+    });
+  }
+
+  async isHaasAvailable() {
+    try {
+      validateHaasConfig(await this.getHaasLocalConfig());
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async getModelProvidersConfig(): Promise<
     AppSettingsData["modelProvidersConfig"]
   > {

@@ -290,6 +290,7 @@ export class ServiceManager {
       logger.main.info("Cleaning up recording manager...");
       await this.recordingManager.cleanup();
     }
+    await this.transcriptionService?.dispose();
     if (this.modelService) {
       logger.main.info("Cleaning up model downloads...");
       this.modelService.cleanup();

@@ -138,9 +138,11 @@ export function getSpeechModelSelectionKey(modelId: string): string {
       ? getSystemProviderInstanceId(PROVIDER_TYPES.amical)
       : modelId.startsWith("groq-")
         ? getSystemProviderInstanceId(PROVIDER_TYPES.groq)
-        : modelId.startsWith("aqua-")
-          ? getSystemProviderInstanceId(PROVIDER_TYPES.aqua)
-          : getSystemProviderInstanceId(PROVIDER_TYPES.localWhisper),
+        : modelId === "haas-ja-v1.5"
+          ? getSystemProviderInstanceId(PROVIDER_TYPES.haasLocal)
+          : modelId.startsWith("aqua-")
+            ? getSystemProviderInstanceId(PROVIDER_TYPES.aqua)
+            : getSystemProviderInstanceId(PROVIDER_TYPES.localWhisper),
     "speech",
     modelId,
   );

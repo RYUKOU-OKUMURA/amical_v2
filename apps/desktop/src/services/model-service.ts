@@ -217,7 +217,9 @@ class ModelService extends EventEmitter {
   async initialize(): Promise<void> {
     try {
       // Sync Whisper models with filesystem
-      const whisperModelsData = AVAILABLE_MODELS.map((model) => ({
+      const whisperModelsData = AVAILABLE_MODELS.filter(
+        (m) => m.provider !== "Haas Local",
+      ).map((model) => ({
         id: model.id,
         name: model.name,
         description: model.description,
@@ -477,6 +479,8 @@ class ModelService extends EventEmitter {
       throw new Error(`Model not found: ${modelId}`);
     }
 
+    if (model.provider === "Haas Local")
+      throw new Error("Configure Haas files locally");
     if (await this.isModelDownloaded(modelId)) {
       throw new Error(`Model already downloaded: ${modelId}`);
     }
@@ -778,6 +782,8 @@ class ModelService extends EventEmitter {
     const selectedModel = selectedModelId
       ? AVAILABLE_MODELS.find((model) => model.id === selectedModelId)
       : null;
+    if (selectedModel?.provider === "Haas Local")
+      return this.settingsService.isHaasAvailable();
     if (selectedModel?.setup === "api") {
       return this.isApiSpeechProviderConfigured(selectedModel.provider);
     }
@@ -808,6 +814,8 @@ class ModelService extends EventEmitter {
       );
     }
 
+    if (await this.settingsService.isHaasAvailable())
+      modelIds.push("haas-ja-v1.5");
     return modelIds;
   }
 
@@ -928,6 +936,9 @@ class ModelService extends EventEmitter {
         }
 
         logger.main.info("Selecting cloud model", { modelId });
+      } else if (availableModel?.provider === "Haas Local") {
+        if (!(await this.settingsService.isHaasAvailable()))
+          throw new Error("Haas executable and model required");
       } else if (availableModel?.setup === "api") {
         const isConfigured = await this.isApiSpeechProviderConfigured(
           availableModel.provider,
@@ -1741,7 +1752,11 @@ class ModelService extends EventEmitter {
         }
 
         // Remote speech models are valid if their credentials are present; local models must exist in DB.
-        if (!isRemoteSpeechModel && !existsInDb) {
+        if (
+          availableModel?.provider !== "Haas Local" &&
+          !isRemoteSpeechModel &&
+          !existsInDb
+        ) {
           logger.main.info("Clearing invalid default speech model", {
             modelId: speechModelId,
           });

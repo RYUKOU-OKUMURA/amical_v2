@@ -759,8 +759,37 @@ export class TranscriptionService {
         this.transcriptionMutex.release();
       }
 
+      let transcript = session.transcriptionResults.join("");
+      if (
+        session.provider === this.haasProvider &&
+        !transcript.trim() &&
+        audioFilePath
+      ) {
+        // Haas live segmentation can discard quiet speech as background noise.
+        try {
+          const audioData = await this.readWavAsFloat32(audioFilePath);
+          const retry = await this.haasProvider.transcribeFullAudio({
+            audioFilePath,
+            audioData,
+            context: { sessionId, language: "ja" },
+          });
+          if (retry.text.trim()) {
+            transcript = retry.text;
+          } else {
+            logger.transcription.info("Haas WAV retry returned no speech", {
+              sessionId,
+            });
+          }
+        } catch (error) {
+          logger.transcription.warn("Haas WAV retry failed", {
+            sessionId,
+            error,
+          });
+        }
+      }
+
       let rawTranscription = this.cleanupForDictationProfile(
-        session.transcriptionResults.join(""),
+        transcript,
         activeProfile,
       );
       const groqFinalPassText =

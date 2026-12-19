@@ -516,10 +516,7 @@ export const settingsRouter = createRouter({
         if (!settingsService) {
           throw new Error("SettingsService not available");
         }
-        await settingsService.setModelProvidersConfig({
-          ...(await settingsService.getModelProvidersConfig()),
-          ...input,
-        });
+        await settingsService.setModelProvidersConfig(input);
 
         const logger = ctx.serviceManager.getLogger();
         if (logger) {

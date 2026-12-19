@@ -1,4 +1,4 @@
-import { app, shell } from "electron";
+import { shell } from "electron";
 import { randomBytes, createHash } from "crypto";
 import { logger } from "../main/logger";
 import { EventEmitter } from "events";
@@ -13,10 +13,7 @@ interface AuthConfig {
   redirectUri: string;
 }
 
-const DEFAULT_AUTH_REDIRECT_URI =
-  app?.getName?.() === "Amical remake trial"
-    ? "amical-remake-trial://oauth/callback"
-    : "amical-remake://oauth/callback";
+const DEFAULT_AUTH_REDIRECT_URI = "amical-remake://oauth/callback";
 const DEFAULT_DEV_AUTHORIZATION_ENDPOINT =
   "http://localhost:5001/api/auth/oauth2/authorize";
 const DEFAULT_DEV_TOKEN_ENDPOINT =

@@ -45,6 +45,9 @@ function setup() {
     model as never,
     vad as never,
     {
+      getDefaultSpeechModel: () => model.getSelectedModel(),
+      getGroqConfig: async () => ({ apiKey: "mock" }),
+      getAquaConfig: async () => ({ apiKey: "mock" }),
       getHaasLocalConfig: async () => ({
         binaryPath: process.execPath,
         modelPath: process.execPath,
@@ -202,4 +205,53 @@ it("transcribes a complete recording while a Haas WAV retry is pending", async (
     release();
     await retry;
   }
+});
+
+it.each([
+  ["groq-whisper-large-v3", "whisper-large-v3"],
+  ["aqua-avalon-v1.5", "avalon-v1.5"],
+])(
+  "pins %s for requests and flush after switching to Haas",
+  async (id, expected) => {
+    const { svc, model } = setup();
+    const requests: FormDataEntryValue[] = [];
+    vi.stubGlobal("fetch", async (_url: string, init: RequestInit) => {
+      requests.push((init.body as FormData).get("model")!);
+      return Response.json({ text: "こんにちは" });
+    });
+    svc["persistCompletedTranscriptionInBackground"] = vi.fn();
+    model.getSelectedModel.mockResolvedValue(id);
+    await svc.warmupActiveProvider("A");
+    model.getSelectedModel.mockResolvedValue("haas-ja-v1.5");
+    for (let i = 0; i < 510; i++) {
+      await svc.processStreamingChunk({
+        sessionId: "A",
+        audioChunk: new Float32Array(512).fill(0.1),
+      });
+    }
+    const beforeFlush = requests.length;
+    await svc.finalizeSession({ sessionId: "A" });
+    expect(beforeFlush).toBeGreaterThan(0);
+    expect(requests).toEqual(Array(beforeFlush + 1).fill(expected));
+  },
+);
+
+it("keeps Whisper initialization pinned through flush", async () => {
+  const { svc, model } = setup();
+  const whisper = svc["whisperProvider"];
+  const initialize = vi.spyOn(whisper, "initializeWhisper").mockResolvedValue();
+  vi.spyOn(
+    whisper as unknown as { doTranscription(): Promise<{ text: string }> },
+    "doTranscription",
+  ).mockResolvedValue({ text: "こんにちは" });
+  svc["persistCompletedTranscriptionInBackground"] = vi.fn();
+  model.getSelectedModel.mockResolvedValue("whisper-small");
+  await svc.warmupActiveProvider("A");
+  model.getSelectedModel.mockResolvedValue("haas-ja-v1.5");
+  await svc.processStreamingChunk({
+    sessionId: "A",
+    audioChunk: Float32Array.of(1),
+  });
+  await svc.finalizeSession({ sessionId: "A" });
+  expect(initialize.mock.calls).toEqual(Array(3).fill(["whisper-small"]));
 });

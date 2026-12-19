@@ -84,7 +84,7 @@ export class WhisperProvider implements TranscriptionProvider {
    * Process an audio chunk - buffers and conditionally transcribes
    */
   async transcribe(params: TranscribeParams): Promise<TranscriptionOutput> {
-    await this.initializeWhisper();
+    await this.initializeWhisper(params.context.speechModelId);
 
     const { audioData, speechProbability = 1, context } = params;
 
@@ -123,7 +123,7 @@ export class WhisperProvider implements TranscriptionProvider {
       return { text: "" };
     }
 
-    await this.initializeWhisper();
+    await this.initializeWhisper(context.speechModelId);
     return this.doTranscription(context);
   }
 
@@ -299,7 +299,7 @@ export class WhisperProvider implements TranscriptionProvider {
     return "";
   }
 
-  async initializeWhisper(): Promise<void> {
+  async initializeWhisper(speechModelId?: string | null): Promise<void> {
     if (!this.workerWrapper) {
       // Determine the correct path for the worker script
       const workerPath = app.isPackaged
@@ -318,7 +318,8 @@ export class WhisperProvider implements TranscriptionProvider {
       await this.workerWrapper.initialize();
     }
 
-    const modelPath = await this.modelService.getBestAvailableModelPath();
+    const modelPath =
+      await this.modelService.getBestAvailableModelPath(speechModelId);
     if (!modelPath) {
       throw new AppError(
         "No Whisper models available. Please download a model first.",

@@ -167,10 +167,12 @@ export class TranscriptionService {
       // Publish the promise before yielding so early audio shares the same selection.
       this.recordingSelection = this.captureSpeechSelection();
     }
-    const { provider } = await this.recordingSelection;
+    const { provider, selectedSpeechModelId } = await this.recordingSelection;
     if (this.recordingId !== sessionId) return;
     if (provider === this.haasProvider)
       await this.haasProvider.warmup(sessionId);
+    else if (provider === this.whisperProvider)
+      await this.whisperProvider.initializeWhisper(selectedSpeechModelId);
     else await provider.warmup?.();
   }
 
@@ -347,6 +349,7 @@ export class TranscriptionService {
     this.modelLoadMutex.runExclusive(async () => {
       try {
         this.modelWasPreloaded = false;
+        if (this.recordingSelection || this.streamingSessions.size) return;
 
         // Check if preloading is enabled and models are available
         if (this.settingsService) {
@@ -532,6 +535,7 @@ export class TranscriptionService {
         speechProbability: speechProbability,
         context: {
           sessionId,
+          speechModelId: session.selectedSpeechModelId,
           vocabulary: session.context.sharedData.vocabulary,
           accessibilityContext: session.context.sharedData.accessibilityContext,
           previousChunk,
@@ -682,6 +686,7 @@ export class TranscriptionService {
         try {
           const finalResult = await provider.flush({
             sessionId,
+            speechModelId: session.selectedSpeechModelId,
             vocabulary: session.context.sharedData.vocabulary,
             accessibilityContext:
               session.context.sharedData.accessibilityContext,
@@ -1027,6 +1032,7 @@ export class TranscriptionService {
             signal,
             context: {
               sessionId: session.context.sessionId,
+              speechModelId: session.selectedSpeechModelId,
               vocabulary: session.context.sharedData.vocabulary,
               accessibilityContext:
                 session.context.sharedData.accessibilityContext,
@@ -1676,6 +1682,7 @@ export class TranscriptionService {
               signal,
               context: {
                 sessionId: retrySessionId,
+                speechModelId: selectedModelId,
                 vocabulary,
                 language: retryLanguage,
                 formattingEnabled: false,
@@ -1707,6 +1714,7 @@ export class TranscriptionService {
             speechProbability: vadProbs[i],
             context: {
               sessionId: retrySessionId,
+              speechModelId: selectedModelId,
               vocabulary,
               language: retryLanguage,
               previousChunk,
@@ -1730,6 +1738,7 @@ export class TranscriptionService {
         const aggregatedTranscription = transcriptionResults.join("");
         const finalResult = await provider.flush({
           sessionId: retrySessionId,
+          speechModelId: selectedModelId,
           vocabulary,
           language: retryLanguage,
           aggregatedTranscription: aggregatedTranscription || undefined,

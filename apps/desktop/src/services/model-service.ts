@@ -966,9 +966,14 @@ class ModelService extends EventEmitter {
   }
 
   // Get best available model path for transcription (used by WhisperProvider)
-  async getBestAvailableModelPath(): Promise<string | null> {
+  async getBestAvailableModelPath(
+    speechModelId?: string | null,
+  ): Promise<string | null> {
     const downloadedModels = await this.getValidDownloadedModels();
-    const selectedModelId = await this.getSelectedModel();
+    const selectedModelId =
+      speechModelId === undefined
+        ? await this.getSelectedModel()
+        : speechModelId;
 
     // If a specific model is selected and available, use it
     if (selectedModelId && downloadedModels[selectedModelId]) {

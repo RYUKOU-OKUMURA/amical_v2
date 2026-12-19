@@ -14,6 +14,7 @@ export type SpeechExtractionMode = "vad-trim" | "raw";
 // Context for transcription operations (shared between transcribe and flush)
 export interface TranscribeContext {
   sessionId?: string;
+  speechModelId?: string | null;
   vocabulary?: string[];
   accessibilityContext?: GetAccessibilityContextResult | null;
   previousChunk?: string;

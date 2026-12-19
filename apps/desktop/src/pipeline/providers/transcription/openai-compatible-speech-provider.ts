@@ -1051,7 +1051,8 @@ export class OpenAICompatibleSpeechProvider implements TranscriptionProvider {
       config.baseURL || this.options.defaultBaseURL,
     );
     const model = modelIdFromSelection(
-      await this.settingsService.getDefaultSpeechModel(),
+      context.speechModelId ??
+        (await this.settingsService.getDefaultSpeechModel()),
       this.options.modelPrefix,
       this.options.defaultModel,
     );

@@ -1,3 +1,4 @@
+import { TRIAL_APP_NAME } from "../constants/app-name";
 import { validateHaasConfig, type HaasConfig } from "./haas-config";
 import { app } from "electron";
 import { EventEmitter } from "events";
@@ -51,7 +52,9 @@ export class SettingsService extends EventEmitter {
     preferences: AppSettingsData["preferences"] | undefined,
   ): AppPreferences {
     return {
-      launchAtLogin: preferences?.launchAtLogin ?? true,
+      launchAtLogin:
+        app.getName() !== TRIAL_APP_NAME &&
+        (preferences?.launchAtLogin ?? true),
       minimizeToTray: preferences?.minimizeToTray ?? true,
       showWidgetWhileInactive: preferences?.showWidgetWhileInactive ?? true,
       showInDock: preferences?.showInDock ?? true,

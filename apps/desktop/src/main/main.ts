@@ -1,3 +1,4 @@
+import { TRIAL_APP_NAME } from "../constants/app-name";
 import dotenv from "dotenv";
 dotenv.config();
 
@@ -9,7 +10,7 @@ import { AppManager } from "./core/app-manager";
 import { isWindows } from "../utils/platform";
 import { ServiceManager } from "./managers/service-manager";
 
-const trial = app.getName() === "Amical remake trial";
+const trial = app.getName() === TRIAL_APP_NAME;
 const APP_BUNDLE_ID = trial
   ? "ai.amical.remake.trial.desktop"
   : "ai.amical.remake.desktop";

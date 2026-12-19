@@ -1,3 +1,4 @@
+import { TRIAL_APP_NAME } from "./src/constants/app-name";
 import "dotenv/config";
 import type {
   ForgeConfig,
@@ -58,7 +59,7 @@ export const EXTERNAL_DEPENDENCIES = [
 ];
 
 const trial = process.env.AMICAL_TRIAL_BUILD === "1";
-const productName = trial ? "Amical remake trial" : "Amical remake";
+const productName = trial ? TRIAL_APP_NAME : "Amical remake";
 const protocol = trial ? "amical-remake-trial" : "amical-remake";
 const bundleId = trial
   ? "ai.amical.remake.trial.desktop"

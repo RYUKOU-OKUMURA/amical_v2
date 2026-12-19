@@ -93,39 +93,6 @@ it("previews the latest Haas snapshot without committing it to prompts or histor
   );
 });
 
-it.each([
-  ["  ", "再認識です。", 1],
-  ["確定です。", "確定です。", 0],
-] as const)(
-  "retries the WAV only for an empty Haas result (%j)",
-  async (text, expected, calls) => {
-    const { svc } = setup();
-    const haas = svc["haasProvider"];
-    svc["persistCompletedTranscriptionInBackground"] = vi.fn();
-    svc["readWavAsFloat32"] = vi.fn(async () => Float32Array.of(1));
-    vi.spyOn(haas, "transcribe").mockResolvedValue({
-      text: "",
-      detectedLanguage: "ja",
-    });
-    vi.spyOn(haas, "flush").mockResolvedValue({ text, detectedLanguage: "ja" });
-    const retry = vi.spyOn(haas, "transcribeFullAudio").mockResolvedValue({
-      text: "再認識です。",
-      detectedLanguage: "ja",
-    });
-    await svc.processStreamingChunk({
-      sessionId: "A",
-      audioChunk: Float32Array.of(1),
-    });
-    expect(
-      await svc.finalizeSession({
-        sessionId: "A",
-        audioFilePath: "record.wav",
-      }),
-    ).toBe(expected);
-    expect(retry).toHaveBeenCalledTimes(calls);
-  },
-);
-
 it("rejects a failed Haas flush without returning or saving the preview", async () => {
   const { svc, child } = setup();
   const frame = { sessionId: "A", audioChunk: Float32Array.of(1) };

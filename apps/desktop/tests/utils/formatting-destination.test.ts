@@ -76,3 +76,13 @@ describe("getExternalFormattingDestination", () => {
     ).toBeNull();
   });
 });
+
+it("treats a hostname starting with 127 as external", () => {
+  expect(
+    destination("openai-compatible", "OpenAI Compatible", {
+      providersConfig: {
+        openAICompatible: { baseURL: "https://127.example.com/v1" },
+      },
+    }),
+  ).toBe("127.example.com");
+});

@@ -20,7 +20,7 @@ function externalHost(url: string | undefined) {
       host === "localhost" ||
       host.endsWith(".localhost") ||
       host === "::1" ||
-      host.startsWith("127.");
+      /^127(\.\d+){3}$/.test(host);
     return local ? null : host;
   } catch {
     return null;

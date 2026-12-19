@@ -476,7 +476,8 @@ export function detectApplicationType(
   // Amical's own app: align to Axis prompt format but preserve appType value.
   if (
     bundleId === "ai.amical.desktop" ||
-    bundleId === "ai.amical.remake.desktop"
+    bundleId === "ai.amical.remake.desktop" ||
+    bundleId === "ai.amical.remake.trial.desktop"
   ) {
     return "amical-notes";
   }

@@ -5,6 +5,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import DefaultModelCombobox from "../components/default-model-combobox";
+import { HaasLocalSettings } from "../components/haas-local-settings";
+import { HAAS_MODEL_ID } from "@/renderer/main/components/haas-formatting-notice";
 import { Avatar, AvatarImage, AvatarFallback } from "@/components/ui/avatar";
 import {
   Table,
@@ -146,6 +148,10 @@ export default function SpeechTab() {
   const selectedModelQuery = api.models.getSelectedModel.useQuery();
   const modelProvidersConfigQuery =
     api.settings.getModelProvidersConfig.useQuery();
+  const selectableModelsQuery = api.models.getModels.useQuery({
+    type: "speech",
+    selectable: true,
+  });
 
   const utils = api.useUtils();
 
@@ -514,6 +520,7 @@ export default function SpeechTab() {
     const isCloudModel = model?.provider === "Amical Cloud";
     const isGroqModel = model?.provider === "Groq";
     const isAquaModel = model?.provider === "Aqua";
+    const isHaasModel = model?.id === HAAS_MODEL_ID;
 
     // If cloud model and not authenticated, show login dialog
     if (isCloudModel && !isAuthenticated) {
@@ -529,6 +536,11 @@ export default function SpeechTab() {
 
     if (isAquaModel && !isAquaConfigured) {
       toast.error(t("settings.aiModels.speech.aqua.toast.connectFirst"));
+      return;
+    }
+
+    if (isHaasModel && !isHaasConfigured) {
+      toast.error(t("settings.aiModels.speech.haas.toast.configureFirst"));
       return;
     }
 
@@ -598,6 +610,9 @@ export default function SpeechTab() {
   );
   const isAquaConfigured = Boolean(
     modelProvidersConfigQuery.data?.aqua?.apiKey,
+  );
+  const isHaasConfigured = Boolean(
+    selectableModelsQuery.data?.some((m) => m.id === HAAS_MODEL_ID),
   );
   const groqBusy =
     validateGroqMutation.isPending ||
@@ -861,6 +876,8 @@ export default function SpeechTab() {
             </div>
           </div>
 
+          <HaasLocalSettings configured={isHaasConfigured} />
+
           <div>
             <Label className="text-lg font-semibold mb-2 block">
               {t("settings.aiModels.speech.availableModels")}
@@ -898,6 +915,9 @@ export default function SpeechTab() {
                         const isCloudModel = model.provider === "Amical Cloud";
                         const isGroqModel = model.provider === "Groq";
                         const isAquaModel = model.provider === "Aqua";
+                        const isHaasModel = model.id === HAAS_MODEL_ID;
+                        const skipDownloadActions =
+                          isGroqModel || isAquaModel || isHaasModel;
 
                         // Cloud models can be selected if authenticated, local models need to be downloaded
                         const canSelect = isCloudModel
@@ -906,7 +926,9 @@ export default function SpeechTab() {
                             ? isGroqConfigured
                             : isAquaModel
                               ? isAquaConfigured
-                              : isDownloaded && isTranscriptionAvailable;
+                              : isHaasModel
+                                ? isHaasConfigured
+                                : isDownloaded && isTranscriptionAvailable;
 
                         return (
                           <TableRow
@@ -990,6 +1012,18 @@ export default function SpeechTab() {
                                       </Badge>
                                     </div>
                                   )}
+                                  {isHaasModel && (
+                                    <div className="mt-1">
+                                      <Badge
+                                        variant="secondary"
+                                        className="text-[10px] px-1.5 py-0"
+                                      >
+                                        {t(
+                                          "settings.aiModels.speech.haas.badge",
+                                        )}
+                                      </Badge>
+                                    </div>
+                                  )}
                                 </div>
                               </div>
                             </TableCell>
@@ -1019,10 +1053,14 @@ export default function SpeechTab() {
                               </div>
                             </TableCell>
                             <TableCell>
-                              <SpeedRating rating={model.speed} />
+                              {model.speed > 0 && (
+                                <SpeedRating rating={model.speed} />
+                              )}
                             </TableCell>
                             <TableCell>
-                              <AccuracyRating rating={model.accuracy} />
+                              {model.accuracy > 0 && (
+                                <AccuracyRating rating={model.accuracy} />
+                              )}
                             </TableCell>
                             <TableCell>
                               <div className="flex flex-col items-center space-y-1">
@@ -1061,8 +1099,7 @@ export default function SpeechTab() {
 
                                 {/* Local models show download/delete buttons */}
                                 {!isCloudModel &&
-                                  !isGroqModel &&
-                                  !isAquaModel &&
+                                  !skipDownloadActions &&
                                   !isDownloaded &&
                                   !isDownloading && (
                                     <button
@@ -1079,8 +1116,7 @@ export default function SpeechTab() {
                                   )}
 
                                 {!isCloudModel &&
-                                  !isGroqModel &&
-                                  !isAquaModel &&
+                                  !skipDownloadActions &&
                                   !isDownloaded &&
                                   isDownloading && (
                                     <div className="relative">
@@ -1134,8 +1170,7 @@ export default function SpeechTab() {
                                   )}
 
                                 {!isCloudModel &&
-                                  !isGroqModel &&
-                                  !isAquaModel &&
+                                  !skipDownloadActions &&
                                   isDownloaded && (
                                     <button
                                       type="button"

@@ -1038,6 +1038,25 @@
             "connectFirst": "Add and connect your Aqua API key first"
           }
         },
+        "haas": {
+          "title": "Haas-ja-v1.5 (local)",
+          "binaryPlaceholder": "haas-gguf",
+          "modelPlaceholder": "haas-ja-v1.5.gguf",
+          "choose": "Choose…",
+          "mode": {
+            "verbatim": "Verbatim",
+            "intended": "Remove fillers"
+          },
+          "save": "Save",
+          "configured": "Configured",
+          "notConfigured": "Not configured",
+          "badge": "Japanese only",
+          "formattingSends": "Formatting sends the transcribed text to {{destination}}.",
+          "toast": {
+            "saved": "Haas settings saved",
+            "configureFirst": "Choose the Haas executable and model first"
+          }
+        },
         "actions": {
           "downloadTitle": "Click to download",
           "cancelDownloadTitle": "Click to cancel download",

@@ -1016,6 +1016,25 @@
             "connectFirst": "先にAqua APIキーを追加して接続してください"
           }
         },
+        "haas": {
+          "title": "Haas-ja-v1.5（ローカル）",
+          "binaryPlaceholder": "haas-gguf",
+          "modelPlaceholder": "haas-ja-v1.5.gguf",
+          "choose": "選択…",
+          "mode": {
+            "verbatim": "言ったまま",
+            "intended": "フィラー除去"
+          },
+          "save": "保存",
+          "configured": "設定済み",
+          "notConfigured": "未設定",
+          "badge": "日本語のみ",
+          "formattingSends": "フォーマットのため、文字起こしの文章が {{destination}} へ送られます。",
+          "toast": {
+            "saved": "Haas の設定を保存しました",
+            "configureFirst": "先に Haas の実行ファイルとモデルを選んでください"
+          }
+        },
         "actions": {
           "downloadTitle": "クリックしてダウンロード",
           "cancelDownloadTitle": "クリックしてダウンロードをキャンセル",

@@ -1,0 +1,92 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
+import { spawn } from "node:child_process";
+import { HaasLocalProvider } from "../../src/pipeline/providers/transcription/haas-local-provider";
+import { AppError } from "../../src/types/error";
+vi.mock("node:child_process", () => ({ spawn: vi.fn() }));
+function fake() {
+  const child = Object.assign(new EventEmitter(), {
+    stdin: new PassThrough(),
+    stdout: new PassThrough(),
+    stderr: new PassThrough(),
+    kill: vi.fn(),
+  });
+  vi.mocked(spawn).mockReturnValue(child as never);
+  const provider = new HaasLocalProvider(async () => ({
+    binaryPath: process.execPath,
+    modelPath: process.execPath,
+  }));
+  return { child, provider };
+}
+afterEach(() => {
+  vi.useRealTimers();
+  vi.clearAllMocks();
+});
+it("buffers LE frames until READY and returns only the final line", async () => {
+  const { child, provider } = fake();
+  await provider.warmup();
+  for (const sample of [1, -0.5])
+    await provider.transcribe({
+      audioData: Float32Array.of(sample),
+      context: {},
+    });
+  expect(child.stdin.read()).toBeNull();
+  child.stdout.write("READY\n");
+  const result = provider.flush();
+  await Promise.resolve();
+  expect(child.stdin.read().toString("hex")).toBe(
+    "010000000000803f01000000000000bf00000000",
+  );
+  child.stdout.write("a\nb\n最終文\n");
+  child.emit("close", 0);
+  expect(await result).toEqual({ text: "最終文", detectedLanguage: "ja" });
+  expect(spawn).toHaveBeenCalledTimes(1);
+});
+it.each(["reset", "dispose"] as const)(
+  "terminates even before READY on %s",
+  async (method) => {
+    vi.useFakeTimers();
+    const { child, provider } = fake();
+    await provider.warmup();
+    await provider[method]();
+    expect(child.kill).toHaveBeenCalledWith("SIGTERM");
+    vi.advanceTimersByTime(500);
+    expect(child.kill).toHaveBeenCalledWith("SIGKILL");
+  },
+);
+it("times out before READY", async () => {
+  vi.useFakeTimers();
+  const { provider } = fake();
+  await provider.warmup();
+  vi.advanceTimersByTime(10000);
+  await expect(provider.flush()).rejects.toThrow("READY timeout");
+});
+it.each([0, 1])("rejects partial output on exit %i", async (code) => {
+  const { child, provider } = fake();
+  await provider.transcribe({ audioData: Float32Array.of(1), context: {} });
+  child.stdout.write("READY\npartial\n");
+  child.stderr.write("diagnostic");
+  const result = provider.flush();
+  await Promise.resolve();
+  child.emit("close", code);
+  await expect(result).rejects.toThrow("diagnostic");
+});
+it("rejects missing executable without spawning", async () => {
+  const provider = new HaasLocalProvider(async () => ({
+    binaryPath: process.execPath + "/missing",
+  }));
+  await expect(provider.warmup()).rejects.toBeInstanceOf(AppError);
+  expect(spawn).not.toHaveBeenCalled();
+});
+
+it("times out when flush receives only partial output", async () => {
+  vi.useFakeTimers();
+  const { provider, child } = fake();
+  await provider.transcribe({ audioData: Float32Array.of(1), context: {} });
+  child.stdout.write("READY\npartial\n");
+  const result = provider.flush();
+  await Promise.resolve();
+  vi.advanceTimersByTime(31000);
+  await expect(result).rejects.toThrow("final result timeout");
+});

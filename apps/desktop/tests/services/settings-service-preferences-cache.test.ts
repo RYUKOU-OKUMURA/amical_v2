@@ -65,3 +65,18 @@ describe("SettingsService preferences cache", () => {
     );
   });
 });
+
+it("preserves other providers and defaults when saving Haas", async () => {
+  const existing = {
+    groq: { apiKey: "test" },
+    defaultSpeechModel: "previous",
+    defaultLanguageModel: "formatter",
+  };
+  getSettingsSectionMock.mockResolvedValue(existing);
+  const config = { binaryPath: process.execPath, modelPath: process.execPath };
+  await new SettingsService().setHaasLocalConfig(config);
+  expect(updateSettingsSectionMock).toHaveBeenCalledWith(
+    "modelProvidersConfig",
+    { ...existing, haasLocal: { ...config, mode: "verbatim" } },
+  );
+});

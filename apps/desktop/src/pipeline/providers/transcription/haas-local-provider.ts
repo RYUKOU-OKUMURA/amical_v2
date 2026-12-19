@@ -26,7 +26,17 @@ function start(config: HaasConfig, wav?: string) {
     mode,
     "--backend",
     "metal",
-    ...(wav ? ["-f", wav] : ["--stream-stdin"]),
+    ...(wav
+      ? ["-f", wav]
+      : [
+          "--live-stdin",
+          "--method",
+          "draft",
+          "--pause",
+          "2.0",
+          "--max-phrase",
+          "30",
+        ]),
   ]);
   let ready = !!wav,
     finishing = !!wav,
@@ -76,7 +86,7 @@ function start(config: HaasConfig, wav?: string) {
       return;
     }
     lines++;
-    last = line;
+    last = wav ? line : line.replace("\t", "");
   });
   child.on("close", (code, signal) => {
     closed = true;

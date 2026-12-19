@@ -26,13 +26,23 @@ afterEach(() => {
 it("buffers LE frames until READY and returns only the final line", async () => {
   const { child, provider } = fake();
   await provider.warmup();
-  for (const sample of [1, -0.5])
-    await provider.transcribe({
-      audioData: Float32Array.of(sample),
-      context: {},
-    });
+  expect(vi.mocked(spawn).mock.calls[0][1]?.slice(6)).toEqual([
+    "--live-stdin",
+    "--method",
+    "draft",
+    "--pause",
+    "2.0",
+    "--max-phrase",
+    "30",
+  ]);
+  await provider.transcribe({ audioData: Float32Array.of(1), context: {} });
   expect(child.stdin.read()).toBeNull();
-  child.stdout.write("READY\n");
+  child.stdout.write("READY\n確定\t下書き\n");
+  const preview = await provider.transcribe({
+    audioData: Float32Array.of(-0.5),
+    context: {},
+  });
+  expect(preview.previewText).toBe("確定下書き");
   const result = provider.flush();
   await Promise.resolve();
   const chunks: Buffer[] = [];
@@ -45,7 +55,7 @@ it("buffers LE frames until READY and returns only the final line", async () => 
   expect(Buffer.concat(chunks).toString("hex")).toBe(
     "010000000000803f01000000000000bf00000000",
   );
-  child.stdout.write("a\nb\n最終文\n");
+  child.stdout.write("確定\t更新\n最終文\n");
   child.emit("close", 0);
   expect(await result).toEqual({ text: "最終文", detectedLanguage: "ja" });
   expect(spawn).toHaveBeenCalledTimes(1);

@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import type {
   FullAudioTranscribeParams,
+  TranscribeContext,
   TranscribeParams,
   TranscriptionProvider,
 } from "../../core/pipeline-types";
@@ -12,10 +13,7 @@ import {
 } from "../../../services/haas-config";
 
 function failure(message: string) {
-  return new AppError(
-    "Haas: " + message,
-    ErrorCodes.LOCAL_TRANSCRIPTION_FAILED,
-  );
+  return new AppError("Haas: " + message, ErrorCodes.HAAS_TRANSCRIPTION_FAILED);
 }
 
 function start(config: HaasConfig, wav?: string) {
@@ -83,7 +81,12 @@ function start(config: HaasConfig, wav?: string) {
     closed = true;
     clearTimeout(timer);
     clearTimeout(killTimer);
-    if (code !== 0 || !ready || !finishing || lines < frames + 1) {
+    if (
+      code !== 0 ||
+      !ready ||
+      !finishing ||
+      (wav ? lines < 1 : lines !== frames + 1)
+    ) {
       error ??= failure(
         `Unexpected exit or missing final result (${signal ?? code}) ${stderr.trim()}`,
       );
@@ -125,33 +128,47 @@ function start(config: HaasConfig, wav?: string) {
   };
 }
 
+type Job = ReturnType<typeof start>;
+
 export class HaasLocalProvider implements TranscriptionProvider {
   readonly name = "haas-local";
-  private active?: Promise<ReturnType<typeof start>>;
+  private streams = new Map<string, Promise<Job>>();
+  private retries = new Set<Job>();
+  private stopped = false;
   constructor(private readonly config: () => Promise<HaasConfig>) {}
-  private open(wav?: string) {
-    if (!this.active) {
-      const job = this.config().then((config) => {
-        if (job !== this.active) throw failure("cancelled");
-        return start(config, wav);
-      });
-      this.active = job;
-    }
-    return this.active;
+
+  private open(id = "") {
+    const active = this.streams.get(id);
+    if (active) return active;
+    const pending = this.config().then((config) => {
+      if (this.stopped || this.streams.get(id) !== pending)
+        throw failure("cancelled");
+      const job = start(config);
+      this.running.set(id, job);
+      return job;
+    });
+    this.streams.set(id, pending);
+    return pending;
   }
-  async warmup() {
-    await this.open();
+  // Synchronous cancellation is needed during Electron shutdown.
+  private running = new Map<string, Job>();
+  async warmup(sessionId?: string) {
+    await this.open(sessionId);
   }
-  async transcribe({ audioData }: TranscribeParams) {
-    (await this.open()).push(audioData);
+  async transcribe({ audioData, context }: TranscribeParams) {
+    (await this.open(context.sessionId)).push(audioData);
     return { text: "", detectedLanguage: "ja" };
   }
-  async flush() {
-    const job = this.open();
+  async flush({ sessionId: id = "" }: TranscribeContext = {}) {
+    const pending = this.streams.get(id);
+    if (!pending) throw failure("missing recording");
     try {
-      return await (await job).finish();
+      return await (await pending).finish();
     } finally {
-      if (this.active === job) this.active = undefined;
+      if (this.streams.get(id) === pending) {
+        this.streams.delete(id);
+        this.running.delete(id);
+      }
     }
   }
   async transcribeFullAudio({
@@ -159,30 +176,31 @@ export class HaasLocalProvider implements TranscriptionProvider {
     audioData,
     signal,
   }: FullAudioTranscribeParams) {
-    if (!audioFilePath || signal?.aborted)
+    const config = await this.config();
+    if (this.stopped || !audioFilePath || signal?.aborted)
       throw failure("WAV unavailable or cancelled");
-    this.reset();
-    const job = this.open(audioFilePath);
-    const abort = () => {
-      if (this.active === job) this.reset();
-    };
-    signal?.addEventListener("abort", abort);
+    const job = start(config, audioFilePath);
+    this.retries.add(job);
+    signal?.addEventListener("abort", job.cancel);
     try {
-      return await (await job).finish(audioData.length);
+      return await job.finish(audioData.length);
     } finally {
-      signal?.removeEventListener("abort", abort);
-      if (this.active === job) this.active = undefined;
+      signal?.removeEventListener("abort", job.cancel);
+      this.retries.delete(job);
     }
   }
-  reset() {
-    const job = this.active;
-    this.active = undefined;
-    void job?.then(
-      (process) => process.cancel(),
-      () => undefined,
-    );
+  reset(id?: string) {
+    if (id === undefined) {
+      for (const key of this.streams.keys()) this.reset(key);
+      return;
+    }
+    this.streams.delete(id);
+    this.running.get(id)?.cancel();
+    this.running.delete(id);
   }
-  async dispose() {
+  dispose() {
+    this.stopped = true;
     this.reset();
+    for (const job of this.retries) job.cancel();
   }
 }

@@ -35,7 +35,14 @@ it("buffers LE frames until READY and returns only the final line", async () => 
   child.stdout.write("READY\n");
   const result = provider.flush();
   await Promise.resolve();
-  expect(child.stdin.read().toString("hex")).toBe(
+  const chunks: Buffer[] = [];
+  for (
+    let chunk = child.stdin.read();
+    chunk !== null;
+    chunk = child.stdin.read()
+  )
+    chunks.push(chunk);
+  expect(Buffer.concat(chunks).toString("hex")).toBe(
     "010000000000803f01000000000000bf00000000",
   );
   child.stdout.write("a\nb\n最終文\n");
@@ -89,4 +96,40 @@ it("times out when flush receives only partial output", async () => {
   await Promise.resolve();
   vi.advanceTimersByTime(31000);
   await expect(result).rejects.toThrow("final result timeout");
+});
+
+it.each([
+  [1, "final\n"],
+  [0, "final\nextra\n"],
+] as const)("rejects invalid completion %i %s", async (code, output) => {
+  const { provider, child } = fake();
+  await provider.transcribe({ audioData: Float32Array.of(1), context: {} });
+  child.stdout.write("READY\npartial\n");
+  const result = provider.flush();
+  await Promise.resolve();
+  child.stdout.write(output);
+  child.emit("close", code);
+  await expect(result).rejects.toBeInstanceOf(AppError);
+});
+it("keeps retry and recording independent", async () => {
+  const { provider, child } = fake();
+  await provider.transcribe({
+    audioData: Float32Array.of(1),
+    context: { sessionId: "A" },
+  });
+  const retry = fake().child;
+  const result = provider.transcribeFullAudio({
+    audioFilePath: "record.wav",
+    audioData: Float32Array.of(1),
+    context: {},
+  });
+  await Promise.resolve();
+  await Promise.resolve();
+  expect(child.kill).not.toHaveBeenCalled();
+  provider.reset();
+  await Promise.resolve();
+  expect(retry.kill).not.toHaveBeenCalled();
+  retry.stdout.write("retry\n");
+  retry.emit("close", 0);
+  expect((await result).text).toBe("retry");
 });

@@ -1,0 +1,125 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { EventEmitter } from "node:events";
+import { PassThrough } from "node:stream";
+import { spawn } from "node:child_process";
+import { TranscriptionService } from "../../src/services/transcription-service";
+import { ModelService } from "../../src/services/model-service";
+import { getSpeechModelSelectionKey } from "../../src/utils/model-selection";
+vi.mock("node:child_process", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("node:child_process")>()),
+  spawn: vi.fn(),
+}));
+vi.mock("../../src/db/models", () => ({ modelExists: async () => false }));
+vi.mock("../../src/db/vocabulary", () => ({ getVocabulary: async () => [] }));
+vi.mock("../../src/db/transcriptions", () => ({
+  createTranscription: vi.fn(),
+}));
+vi.mock("../../src/db/daily-stats", () => ({ incrementDailyStats: vi.fn() }));
+afterEach(() => {
+  vi.clearAllMocks();
+  vi.unstubAllGlobals();
+});
+function setup() {
+  vi.stubGlobal("__BUNDLED_API_ENDPOINT", "http://localhost:3000");
+  const child = Object.assign(new EventEmitter(), {
+    stdin: new PassThrough(),
+    stdout: new PassThrough(),
+    stderr: new PassThrough(),
+    kill: vi.fn(),
+  });
+  vi.mocked(spawn).mockReturnValue(child as never);
+  const model = { getSelectedModel: vi.fn(async () => "haas-ja-v1.5") };
+  const vad = {
+    processAudioFrame: vi.fn(async () => ({
+      probability: 1,
+      isSpeaking: true,
+    })),
+  };
+  const svc = new TranscriptionService(
+    model as never,
+    vad as never,
+    {
+      getHaasLocalConfig: async () => ({
+        binaryPath: process.execPath,
+        modelPath: process.execPath,
+      }),
+      getDictationSettings: async () => ({ selectedLanguage: "ja" }),
+      getFormatterConfig: async () => null,
+      getTranscriptionSettings: async () => ({}),
+    } as never,
+    {} as never,
+    null,
+    null,
+  );
+  return { child, model, vad, svc };
+}
+it("drops cancelled audio still awaiting VAD", async () => {
+  const { svc, vad, child } = setup();
+  let release!: () => void;
+  vad.processAudioFrame.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        release = () => resolve({ probability: 1, isSpeaking: true });
+      }),
+  );
+  const pending = svc.processStreamingChunk({
+    sessionId: "A",
+    audioChunk: Float32Array.of(1),
+  });
+  await vi.waitFor(() => expect(release).toBeDefined());
+  await svc.cancelStreamingSession("A");
+  release();
+  await pending;
+  expect(spawn).not.toHaveBeenCalled();
+  await svc.processStreamingChunk({
+    sessionId: "B",
+    audioChunk: Float32Array.of(2),
+  });
+  child.stdout.write("READY\n");
+  expect(child.stdin.read().toString("hex")).toBe("0100000000000040");
+  await svc.cancelStreamingSession("A");
+  expect(child.kill).not.toHaveBeenCalled();
+  await svc.cancelStreamingSession("B");
+});
+it("selecting Groq does not terminate a recording", async () => {
+  const { svc, model, child } = setup();
+  await svc.processStreamingChunk({
+    sessionId: "A",
+    audioChunk: Float32Array.of(1),
+  });
+  model.getSelectedModel.mockResolvedValue("groq-whisper-large-v3");
+  await svc["selectProvider"]();
+  const calls = child.kill.mock.calls.length;
+  await svc.cancelStreamingSession("A");
+  expect(calls).toBe(0);
+});
+it("retains Haas when no Whisper model exists", async () => {
+  const settingsService = {
+    getDefaultSpeechModel: async () =>
+      getSpeechModelSelectionKey("haas-ja-v1.5"),
+    setDefaultSpeechModel: vi.fn(),
+    getDefaultLanguageModel: async () => undefined,
+    getDefaultEmbeddingModel: async () => undefined,
+  };
+  await ModelService.prototype.validateAndClearInvalidDefaults.call({
+    settingsService,
+  } as never);
+  expect(settingsService.setDefaultSpeechModel).not.toHaveBeenCalled();
+});
+
+it("does not reopen a cancelled or finalized session for a late chunk", async () => {
+  const { svc } = setup();
+  await svc.cancelStreamingSession("A");
+  await svc.processStreamingChunk({
+    sessionId: "A",
+    audioChunk: Float32Array.of(1),
+  });
+  expect(spawn).not.toHaveBeenCalled();
+  await svc.warmupActiveProvider("B");
+  await svc.finalizeSession({ sessionId: "B" });
+  await svc.processStreamingChunk({
+    sessionId: "B",
+    audioChunk: Float32Array.of(2),
+  });
+  expect(spawn).toHaveBeenCalledTimes(1);
+});

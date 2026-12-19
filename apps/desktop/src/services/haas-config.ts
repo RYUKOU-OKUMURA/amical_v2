@@ -17,7 +17,7 @@ export function validateHaasConfig(config: HaasConfig) {
       accessSync(path, permission);
       return path;
     } catch (error) {
-      throw new AppError(`Haas ${label}: ${error}`, ErrorCodes.MODEL_MISSING);
+      throw new AppError(`Haas ${label}: ${error}`, ErrorCodes.HAAS_CONFIG);
     }
   }
   return {

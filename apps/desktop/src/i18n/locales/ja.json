@@ -340,6 +340,14 @@
           "title": "文字起こしエンジンがクラッシュしました",
           "description": "もう一度お試しください"
         },
+        "haasConfig": {
+          "title": "Haas の設定を確認してください",
+          "description": "実行ファイルとモデルの場所、実行権限を確認してください。"
+        },
+        "haasFailed": {
+          "title": "Haas で文字起こしできませんでした",
+          "description": "履歴からもう一度お試しください。"
+        },
         "localTranscriptionFailed": {
           "title": "ローカル文字起こしに失敗しました",
           "description": "Whisperの音声処理に失敗しました"
@@ -1029,7 +1037,7 @@
           "configured": "設定済み",
           "notConfigured": "未設定",
           "badge": "日本語のみ",
-          "formattingSends": "フォーマットのため、文字起こしの文章が {{destination}} へ送られます。",
+          "formattingSends": "整形時に文字起こし、入力欄の前後の文章、単語帳が {{destination}} に送られます。",
           "toast": {
             "saved": "Haas の設定を保存しました",
             "configureFirst": "先に Haas の実行ファイルとモデルを選んでください"

@@ -340,6 +340,14 @@
           "title": "Transcription engine crashed",
           "description": "Please try again"
         },
+        "haasConfig": {
+          "title": "Check your Haas settings",
+          "description": "Check the executable and model paths and permission to run Haas."
+        },
+        "haasFailed": {
+          "title": "Haas transcription failed",
+          "description": "Try again from History."
+        },
         "localTranscriptionFailed": {
           "title": "Local transcription failed",
           "description": "Whisper audio processing failed"
@@ -1051,7 +1059,7 @@
           "configured": "Configured",
           "notConfigured": "Not configured",
           "badge": "Japanese only",
-          "formattingSends": "Formatting sends the transcribed text to {{destination}}.",
+          "formattingSends": "Formatting sends the transcript, surrounding text and vocabulary to {{destination}}.",
           "toast": {
             "saved": "Haas settings saved",
             "configureFirst": "Choose the Haas executable and model first"

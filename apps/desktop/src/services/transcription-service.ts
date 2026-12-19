@@ -99,9 +99,15 @@ export class TranscriptionService {
   private cloudProvider: AmicalCloudProvider;
   private groqProvider: GroqProvider;
   private haasProvider: HaasLocalProvider;
-  private generation = 0;
+  // Invalidate work already awaiting VAD or settings when a recording ends.
+  private recordingId?: string | null;
+  private endedSessions = new Set<string>();
+  private endRecording(id: string) {
+    this.endedSessions.add(id);
+    if (this.recordingId === id) this.recordingId = null;
+  }
+
   private aquaProvider: AquaProvider;
-  private currentProvider: TranscriptionProvider | null = null;
   private streamingSessions = new Map<string, StreamingSession>();
   private vadService: VADService | null;
   private settingsService: SettingsService;
@@ -143,10 +149,14 @@ export class TranscriptionService {
    * doesn't include model load (whisper) or token refresh (cloud).
    * Idempotent and cheap when already warm. Safe to fire-and-forget.
    */
-  async warmupActiveProvider(): Promise<void> {
-    const generation = this.generation;
+  async warmupActiveProvider(sessionId?: string): Promise<void> {
+    this.endedSessions.clear();
+    this.recordingId = sessionId;
     const provider = await this.selectProvider();
-    if (generation === this.generation) await provider.warmup?.();
+    if (this.recordingId !== sessionId) return;
+    if (provider === this.haasProvider)
+      await this.haasProvider.warmup(sessionId);
+    else await provider.warmup?.();
   }
 
   /**
@@ -162,13 +172,10 @@ export class TranscriptionService {
     this.currentSpeechModelId = selectedModelId;
 
     if (selectedModelId === "haas-ja-v1.5") {
-      this.currentProvider = this.haasProvider;
       return this.haasProvider;
     }
-    if (this.currentProvider === this.haasProvider) this.haasProvider.reset();
     if (!selectedModelId) {
       // Default to whisper if no model selected
-      this.currentProvider = this.whisperProvider;
       return this.whisperProvider;
     }
 
@@ -177,22 +184,18 @@ export class TranscriptionService {
 
     // Use cloud provider for Amical Cloud models
     if (model?.provider === "Amical Cloud") {
-      this.currentProvider = this.cloudProvider;
       return this.cloudProvider;
     }
 
     if (model?.provider === "Groq") {
-      this.currentProvider = this.groqProvider;
       return this.groqProvider;
     }
 
     if (model?.provider === "Aqua") {
-      this.currentProvider = this.aquaProvider;
       return this.aquaProvider;
     }
 
     // Default to whisper for all other models
-    this.currentProvider = this.whisperProvider;
     return this.whisperProvider;
   }
 
@@ -385,6 +388,10 @@ export class TranscriptionService {
       dictationProfile = "low-latency",
     } = options;
 
+    const ended = () =>
+      this.endedSessions.has(sessionId) ||
+      (this.recordingId !== undefined && this.recordingId !== sessionId);
+    if (ended()) return "";
     // Run VAD on the audio chunk
     let speechProbability = this.vadService ? 0 : 1;
     let isSpeaking = !this.vadService && audioChunk.length > 0;
@@ -423,6 +430,7 @@ export class TranscriptionService {
     let session = this.streamingSessions.get(sessionId);
 
     try {
+      if (ended()) return "";
       if (!session) {
         const context = await this.buildContext();
         const streamingContext: StreamingPipelineContext = {
@@ -453,6 +461,7 @@ export class TranscriptionService {
           dictationProfile,
         };
 
+        if (ended()) return "";
         this.streamingSessions.set(sessionId, session);
 
         logger.transcription.info("Started streaming session", {
@@ -488,6 +497,7 @@ export class TranscriptionService {
 
       // Select the appropriate provider
       const provider = (session.provider ??= await this.selectProvider());
+      if (ended()) return "";
       if (provider === this.haasProvider)
         session.context.sharedData.userPreferences.language = "ja";
 
@@ -560,14 +570,15 @@ export class TranscriptionService {
    * Used when recording is cancelled (e.g., quick tap, accidental activation)
    */
   async cancelStreamingSession(sessionId: string): Promise<void> {
-    this.generation++;
-    this.haasProvider.reset();
+    this.endRecording(sessionId);
+    this.haasProvider.reset(sessionId);
     if (this.streamingSessions.has(sessionId)) {
       // Acquire mutex to prevent race with processStreamingChunk
       await this.transcriptionMutex.acquire();
       try {
         // Clear provider buffers to prevent audio bleed into next session
-        this.currentProvider?.reset();
+        const provider = this.streamingSessions.get(sessionId)?.provider;
+        if (provider !== this.haasProvider) provider?.reset();
 
         this.streamingSessions.delete(sessionId);
         logger.transcription.info("Streaming session cancelled", { sessionId });
@@ -596,10 +607,10 @@ export class TranscriptionService {
       dictationProfile = "low-latency",
     } = options;
 
+    this.endRecording(sessionId);
     const session = this.streamingSessions.get(sessionId);
     if (!session) {
-      this.generation++;
-      this.haasProvider.reset();
+      this.haasProvider.reset(sessionId);
       logger.transcription.warn("No session found to finalize", { sessionId });
       return "";
     }
@@ -640,6 +651,7 @@ export class TranscriptionService {
         );
 
         const provider = session.provider ?? (await this.selectProvider());
+        if (provider !== this.haasProvider) this.haasProvider.reset(sessionId);
         providerForFinalPass = provider;
         usedCloudProvider = provider.name === "amical-cloud";
         try {
@@ -808,6 +820,7 @@ export class TranscriptionService {
       });
       return completeTranscription;
     } catch (error) {
+      this.haasProvider.reset(sessionId);
       // Save failed transcription record
       const errorCode =
         error instanceof AppError ? error.errorCode : ErrorCodes.UNKNOWN;
@@ -1629,7 +1642,7 @@ export class TranscriptionService {
     try {
       const provider = await this.selectProvider(selectedModelId);
       usedCloudProvider = provider.name === "amical-cloud";
-      provider.reset();
+      if (provider !== this.haasProvider) provider.reset();
 
       // User's explicit language wins; for auto-detect, reuse the language
       // detected when the recording was first transcribed.
@@ -1921,9 +1934,13 @@ export class TranscriptionService {
   /**
    * Cleanup method
    */
+  stopHaasProcesses() {
+    this.recordingId = null;
+    this.endedSessions.clear();
+    this.haasProvider.dispose();
+  }
   async dispose(): Promise<void> {
-    this.generation++;
-    await this.haasProvider.dispose();
+    this.stopHaasProcesses();
     await this.whisperProvider.dispose();
     await this.cloudProvider.dispose();
     // VAD service is managed by ServiceManager

@@ -282,6 +282,7 @@ export class ServiceManager {
   }
 
   async cleanup(): Promise<void> {
+    this.transcriptionService?.stopHaasProcesses();
     if (this.shortcutManager) {
       logger.main.info("Cleaning up shortcut manager...");
       this.shortcutManager.cleanup();
@@ -290,7 +291,6 @@ export class ServiceManager {
       logger.main.info("Cleaning up recording manager...");
       await this.recordingManager.cleanup();
     }
-    await this.transcriptionService?.dispose();
     if (this.modelService) {
       logger.main.info("Cleaning up model downloads...");
       this.modelService.cleanup();

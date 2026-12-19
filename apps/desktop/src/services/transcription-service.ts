@@ -958,7 +958,7 @@ export class TranscriptionService {
 
   private async runGroqLongFormFinalPass(options: {
     provider: TranscriptionProvider | null;
-    session: StreamingSession;
+    session: StreamingSession & SpeechSelection;
     audioFilePath?: string;
     rawTranscription: string;
   }): Promise<string | null> {
@@ -967,7 +967,7 @@ export class TranscriptionService {
 
   private async runGroqFinalPass(options: {
     provider: TranscriptionProvider | null;
-    session: StreamingSession;
+    session: StreamingSession & SpeechSelection;
     audioFilePath?: string;
     rawTranscription: string;
   }): Promise<string | null> {

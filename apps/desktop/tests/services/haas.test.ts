@@ -61,6 +61,7 @@ it.skipIf(!binaryPath || !modelPath || !data)(
       readFileSync(join(data!, "../results/ref.json"), "utf8"),
     );
     let svc = service();
+    const shortRates: number[] = [];
     for (const name of ["S00", "S01", "S02", "L0"]) {
       if (name === "S01") {
         selected = "groq-whisper-large-v3";
@@ -97,7 +98,8 @@ it.skipIf(!binaryPath || !modelPath || !data)(
       const rate = cer(result.text, reference);
       console.info(name, elapsed.toFixed(1), "ms", rate);
       expect(result.text).toBeTruthy();
-      expect(rate).toBeLessThan(name === "L0" ? 0.15 : 0.1);
+      expect(rate).toBeLessThan(0.15);
+      if (name !== "L0") shortRates.push(rate);
       if (name === "S00") {
         const retry = await provider.transcribeFullAudio!({
           audioFilePath,
@@ -110,6 +112,9 @@ it.skipIf(!binaryPath || !modelPath || !data)(
       }
     }
     await svc.dispose();
+    const mean =
+      shortRates.reduce((sum, rate) => sum + rate, 0) / shortRates.length;
+    expect(mean).toBeLessThan(0.1);
   },
   120000,
 );

@@ -221,6 +221,26 @@ export const ERROR_CODE_CONFIG: Record<ErrorCode, WidgetNotificationConfig> = {
       externalUrl: DISCORD_SUPPORT_URL,
     },
   },
+  [ErrorCodes.HAAS_CONFIG]: {
+    title: { key: "widget.notifications.errorCode.haasConfig.title" },
+    description: {
+      key: "widget.notifications.errorCode.haasConfig.description",
+    },
+    primaryAction: {
+      label: { key: "widget.notifications.action.aiModels" },
+      navigateTo: "/settings/ai-models",
+    },
+  },
+  [ErrorCodes.HAAS_TRANSCRIPTION_FAILED]: {
+    title: { key: "widget.notifications.errorCode.haasFailed.title" },
+    description: {
+      key: "widget.notifications.errorCode.haasFailed.description",
+    },
+    primaryAction: {
+      label: { key: "widget.notifications.action.viewHistory" },
+      navigateTo: "/history",
+    },
+  },
   [ErrorCodes.MODEL_MISSING]: {
     title: { key: "widget.notifications.errorCode.modelMissing.title" },
     description: {

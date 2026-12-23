@@ -12,6 +12,7 @@ import {
 import { Combobox } from "@/components/ui/combobox";
 import { useFormattingSettings } from "../hooks/use-formatting-settings";
 import { useTranslation } from "react-i18next";
+import { HaasFormattingNotice } from "@/renderer/main/components/haas-formatting-notice";
 
 export function FormattingSettings() {
   const { t } = useTranslation();
@@ -122,6 +123,7 @@ export function FormattingSettings() {
                   </Button>
                 </div>
               )}
+              <HaasFormattingNotice />
               {showCloudReady && (
                 <p className="text-xs text-muted-foreground">
                   {t("settings.dictation.formatting.cloudReady")}

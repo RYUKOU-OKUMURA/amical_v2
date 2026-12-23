@@ -162,6 +162,7 @@ export interface AppSettingsData {
       apiKey: string;
       baseURL?: string;
     };
+    haasLocal?: import("../services/haas-config").HaasConfig;
     aqua?: {
       apiKey: string;
       baseURL?: string;

@@ -1,7 +1,7 @@
 import { observable } from "@trpc/server/observable";
 import { TRPCError } from "@trpc/server";
 import { z } from "zod";
-import { app } from "electron";
+import { app, dialog } from "electron";
 import path from "node:path";
 import { createRouter, procedure } from "../trpc";
 import { dbPath, closeDatabase } from "../../db";
@@ -115,6 +115,34 @@ const RecordingSettingsSchema = z.object({
 });
 
 export const settingsRouter = createRouter({
+  getHaasLocalConfig: procedure.query(({ ctx }) =>
+    ctx.serviceManager.getService("settingsService").getHaasLocalConfig(),
+  ),
+  setHaasLocalConfig: procedure
+    .input(
+      z.object({
+        binaryPath: z.string(),
+        modelPath: z.string(),
+        mode: z.enum(["verbatim", "intended"]).optional(),
+      }),
+    )
+    .mutation(({ ctx, input }) =>
+      ctx.serviceManager
+        .getService("settingsService")
+        .setHaasLocalConfig(input),
+    ),
+  chooseHaasFile: procedure
+    .input(z.enum(["binary", "model"]))
+    .mutation(async ({ input }) => {
+      const result = await dialog.showOpenDialog({
+        properties: ["openFile"],
+        filters:
+          input === "model"
+            ? [{ name: "GGUF", extensions: ["gguf"] }]
+            : undefined,
+      });
+      return result.canceled ? null : result.filePaths[0];
+    }),
   // Get all settings
   getSettings: procedure.query(async ({ ctx }) => {
     try {

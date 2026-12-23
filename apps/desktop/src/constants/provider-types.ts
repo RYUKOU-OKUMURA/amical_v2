@@ -4,6 +4,7 @@ export const PROVIDER_TYPES = {
   amical: "amical",
   localWhisper: "local-whisper",
   groq: "groq",
+  haasLocal: "haas-local",
   aqua: "aqua",
   openRouter: "openrouter",
   ollama: "ollama",
@@ -16,6 +17,7 @@ export const SYSTEM_PROVIDER_INSTANCE_IDS = {
   amical: "system-amical",
   localWhisper: "system-local-whisper",
   groq: "system-groq",
+  haasLocal: "system-haas-local",
   aqua: "system-aqua",
   openRouter: "system-openrouter",
   ollama: "system-ollama",
@@ -43,6 +45,8 @@ export function getSystemProviderInstanceId(
       return SYSTEM_PROVIDER_INSTANCE_IDS.localWhisper;
     case PROVIDER_TYPES.groq:
       return SYSTEM_PROVIDER_INSTANCE_IDS.groq;
+    case PROVIDER_TYPES.haasLocal:
+      return SYSTEM_PROVIDER_INSTANCE_IDS.haasLocal;
     case PROVIDER_TYPES.aqua:
       return SYSTEM_PROVIDER_INSTANCE_IDS.aqua;
     case PROVIDER_TYPES.openRouter:
@@ -64,6 +68,8 @@ export function getProviderDisplayName(providerType: ProviderType): string {
       return "Groq";
     case PROVIDER_TYPES.aqua:
       return "Aqua";
+    case PROVIDER_TYPES.haasLocal:
+      return "Haas Local";
     case PROVIDER_TYPES.openRouter:
       return REMOTE_PROVIDERS.openRouter;
     case PROVIDER_TYPES.ollama:

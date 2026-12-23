@@ -387,20 +387,24 @@ export class RecordingManager extends EventEmitter {
    */
   private async initializeSession(): Promise<void> {
     try {
-      // Reset VAD state for fresh speech detection (mutex-protected to avoid
-      // interleaving with retry VAD computation)
       const transcriptionService = this.serviceManager.getService(
         "transcriptionService",
       );
-      await transcriptionService.resetVadForNewSession();
+      const sessionId = this.currentSessionId;
+      if (!sessionId) return;
 
       // Warm the active provider in parallel with native startRecording so
       // first-chunk latency doesn't include token refresh (cloud) or model
       // load (whisper, if not preloaded). Errors are non-fatal — the actual
       // transcribe() call still has its own auth/load paths.
-      void transcriptionService.warmupActiveProvider().catch((error) => {
-        logger.audio.warn("Provider warmup failed (non-fatal)", { error });
-      });
+      void transcriptionService
+        .warmupActiveProvider(sessionId)
+        .catch((error) => {
+          logger.audio.warn("Provider warmup failed (non-fatal)", { error });
+        });
+
+      await transcriptionService.resetVadForNewSession();
+      if (sessionId !== this.currentSessionId) return;
 
       // Refresh accessibility context (TextMarker API for Electron support)
       // Fire and forget - context will be ready by the time first audio chunk arrives

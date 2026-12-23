@@ -2,6 +2,10 @@
   "$schema": "https://turborepo.com/schema.json",
   "ui": "tui",
   "globalEnv": [
+    "AMICAL_TRIAL_BUILD",
+    "HAAS_GGUF_BIN",
+    "HAAS_GGUF_MODEL",
+    "HAAS_EVAL_DATA",
     "AWS_ACCESS_KEY_ID",
     "AWS_SECRET_ACCESS_KEY",
     "AWS_REGION",

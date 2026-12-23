@@ -282,6 +282,7 @@ export class ServiceManager {
   }
 
   async cleanup(): Promise<void> {
+    this.transcriptionService?.stopHaasProcesses();
     if (this.shortcutManager) {
       logger.main.info("Cleaning up shortcut manager...");
       this.shortcutManager.cleanup();

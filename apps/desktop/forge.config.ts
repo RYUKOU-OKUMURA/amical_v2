@@ -1,3 +1,4 @@
+import { TRIAL_APP_NAME } from "./src/constants/app-name";
 import "dotenv/config";
 import type {
   ForgeConfig,
@@ -57,8 +58,17 @@ export const EXTERNAL_DEPENDENCIES = [
   // Add any other native modules you need here
 ];
 
+const trial = process.env.AMICAL_TRIAL_BUILD === "1";
+const productName = trial ? TRIAL_APP_NAME : "Amical remake";
+const protocol = trial ? "amical-remake-trial" : "amical-remake";
+const bundleId = trial
+  ? "ai.amical.remake.trial.desktop"
+  : "ai.amical.remake.desktop";
 const config: ForgeConfig = {
   hooks: {
+    // Electron derives userData before the main entry point runs.
+    readPackageJson: async (_config, manifest) =>
+      trial ? { ...manifest, productName } : manifest,
     prePackage: async (_forgeConfig, platform, arch) => {
       const projectRoot = normalize(__dirname);
       // In a monorepo, node_modules are typically at the root level
@@ -452,10 +462,10 @@ const config: ForgeConfig = {
       unpack:
         "{*.node,*.dylib,*.so,*.dll,*.metal,**/node_modules/@amical/whisper-wrapper/**,**/whisper.cpp/**,**/.vite/build/whisper-worker-fork.js,**/node_modules/jest-worker/**,**/onnxruntime-node/bin/**}",
     },
-    name: "Amical remake",
-    executableName: "Amical remake",
+    name: productName,
+    executableName: productName,
     icon: "./assets/logo", // Path to your icon file
-    appBundleId: "ai.amical.remake.desktop", // Proper bundle ID
+    appBundleId: bundleId, // Proper bundle ID
     extraResource: [
       `${process.platform === "win32" ? "../../packages/native-helpers/windows-helper/bin" : "../../packages/native-helpers/swift-helper/bin"}`,
       "./src/db/migrations",
@@ -471,15 +481,15 @@ const config: ForgeConfig = {
         "This app needs access to your microphone to record audio for transcription.",
       CFBundleURLTypes: [
         {
-          CFBundleURLSchemes: ["amical-remake"],
-          CFBundleURLName: "ai.amical.remake.desktop",
+          CFBundleURLSchemes: [protocol],
+          CFBundleURLName: bundleId,
         },
       ],
     },
     protocols: [
       {
-        name: "Amical remake",
-        schemes: ["amical-remake"],
+        name: productName,
+        schemes: [protocol],
       },
     ],
     // Code signing configuration for macOS

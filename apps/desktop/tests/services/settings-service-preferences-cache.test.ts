@@ -1,3 +1,4 @@
+import { app } from "electron";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SettingsService } from "../../src/services/settings-service";
 import {
@@ -64,4 +65,35 @@ describe("SettingsService preferences cache", () => {
       }),
     );
   });
+});
+
+it("preserves other providers and defaults when saving Haas", async () => {
+  const existing = {
+    groq: { apiKey: "test" },
+    defaultSpeechModel: "previous",
+    defaultLanguageModel: "formatter",
+  };
+  getSettingsSectionMock.mockResolvedValue(existing);
+  const config = { binaryPath: process.execPath, modelPath: process.execPath };
+  await new SettingsService().setHaasLocalConfig(config);
+  expect(updateSettingsSectionMock).toHaveBeenCalledWith(
+    "modelProvidersConfig",
+    { ...existing, haasLocal: { ...config, mode: "verbatim" } },
+  );
+});
+
+it("always disables login registration for the trial even when enabled in preferences", async () => {
+  vi.mocked(app.getName).mockReturnValue("Amical remake trial");
+  try {
+    getSettingsSectionMock.mockResolvedValue({ launchAtLogin: true });
+    const service = new SettingsService();
+    service.syncAutoLaunch();
+    await vi.waitFor(() => expect(app.setLoginItemSettings).toHaveBeenCalled());
+    expect(app.setLoginItemSettings).toHaveBeenLastCalledWith(
+      expect.objectContaining({ openAtLogin: false }),
+    );
+    expect((await service.getPreferences()).launchAtLogin).toBe(false);
+  } finally {
+    vi.mocked(app.getName).mockReturnValue("Amical");
+  }
 });

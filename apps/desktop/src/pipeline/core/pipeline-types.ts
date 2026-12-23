@@ -14,6 +14,7 @@ export type SpeechExtractionMode = "vad-trim" | "raw";
 // Context for transcription operations (shared between transcribe and flush)
 export interface TranscribeContext {
   sessionId?: string;
+  speechModelId?: string | null;
   vocabulary?: string[];
   accessibilityContext?: GetAccessibilityContextResult | null;
   previousChunk?: string;
@@ -33,6 +34,7 @@ export interface TranscribeParams {
 }
 
 export interface FullAudioTranscribeParams {
+  audioFilePath?: string;
   audioData: Float32Array;
   speechProbabilities?: number[];
   signal?: AbortSignal;
@@ -41,6 +43,8 @@ export interface FullAudioTranscribeParams {
 
 export interface TranscriptionOutput {
   text: string;
+  /** Replace the live preview only. Never append this snapshot to text. */
+  previewText?: string;
   detectedLanguage?: string;
 }
 

@@ -97,6 +97,7 @@ export const modelsRouter = createRouter({
           ctx.serviceManager.getService("settingsService");
         const groqConfig = await settingsService.getGroqConfig();
         const aquaConfig = await settingsService.getAquaConfig();
+        const hasHaasConfig = await settingsService.isHaasAvailable();
         const hasGroqConfig = Boolean(groqConfig?.apiKey);
         const hasAquaConfig = Boolean(aquaConfig?.apiKey);
 
@@ -109,7 +110,9 @@ export const modelsRouter = createRouter({
                 ? PROVIDER_TYPES.groq
                 : m.provider === "Aqua"
                   ? PROVIDER_TYPES.aqua
-                  : PROVIDER_TYPES.localWhisper;
+                  : m.provider === "Haas Local"
+                    ? PROVIDER_TYPES.haasLocal
+                    : PROVIDER_TYPES.localWhisper;
           const providerInstanceId = getSystemProviderInstanceId(providerType);
           const downloaded = downloadedModels[m.id];
           if (downloaded) {
@@ -163,7 +166,7 @@ export const modelsRouter = createRouter({
               }
               return false;
             }
-            // Filter local models that aren't downloaded
+            if (model.provider === "Haas Local") return hasHaasConfig; // Filter local models that aren't downloaded
             return model.downloadedAt !== null;
           });
         }

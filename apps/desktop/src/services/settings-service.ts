@@ -1,3 +1,5 @@
+import { TRIAL_APP_NAME } from "../constants/app-name";
+import { validateHaasConfig, type HaasConfig } from "./haas-config";
 import { app } from "electron";
 import { EventEmitter } from "events";
 import { FormatterConfig } from "../types/formatter";
@@ -50,7 +52,9 @@ export class SettingsService extends EventEmitter {
     preferences: AppSettingsData["preferences"] | undefined,
   ): AppPreferences {
     return {
-      launchAtLogin: preferences?.launchAtLogin ?? true,
+      launchAtLogin:
+        app.getName() !== TRIAL_APP_NAME &&
+        (preferences?.launchAtLogin ?? true),
       minimizeToTray: preferences?.minimizeToTray ?? true,
       showWidgetWhileInactive: preferences?.showWidgetWhileInactive ?? true,
       showInDock: preferences?.showInDock ?? true,
@@ -209,9 +213,30 @@ export class SettingsService extends EventEmitter {
     await updateSettingsSection("shortcuts", dataToStore);
   }
 
-  /**
-   * Get model providers configuration
-   */
+  async getHaasLocalConfig(): Promise<HaasConfig> {
+    return {
+      mode: "verbatim",
+      ...(await this.getModelProvidersConfig())?.haasLocal,
+    };
+  }
+
+  async setHaasLocalConfig(config: HaasConfig) {
+    const haasLocal = validateHaasConfig(config);
+    await this.setModelProvidersConfig({
+      ...(await this.getModelProvidersConfig()),
+      haasLocal,
+    });
+  }
+
+  async isHaasAvailable() {
+    try {
+      validateHaasConfig(await this.getHaasLocalConfig());
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async getModelProvidersConfig(): Promise<
     AppSettingsData["modelProvidersConfig"]
   > {

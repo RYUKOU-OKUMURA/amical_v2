@@ -102,6 +102,73 @@ describe("extractFormattedText", () => {
     ).toBe(false);
   });
 
+  it.each([
+    ["今日はいいね明日も続けよう", "今日はいいね。明日も続けよう。"],
+    ["今日はいいね明日も続けよう.", "今日はいいね。明日も続けよう。"],
+    ["今日はいいね明日も続けよう。.", "今日はいいね。明日も続けよう。"],
+    [
+      "お願いしますそれと資料は僕が用意するね",
+      "お願いします。 それと資料は僕が用意するね。",
+    ],
+  ])(
+    "accepts verified punctuation without requiring XML: %s",
+    (original, formatted) => {
+      const context = { appType: "default" as const, style: "dialogue" };
+      for (const response of [
+        formatted,
+        `<formatted_text>${formatted}</formatted_text>`,
+      ]) {
+        expect(extractFormattedText(response, original, context)).toEqual({
+          text: formatted,
+          usedFallback: false,
+        });
+      }
+    },
+  );
+
+  it.each([
+    [
+      "お願いしますそれと資料は僕が用意するね",
+      "お願いします。資料は僕が用意するね。",
+    ],
+    ["今日はいいね", "今日はいいですね。"],
+    [
+      "設定は1.5でversion 1.5.2をexample.comに送る",
+      "設定は15でversion 152をexamplecomに送る。",
+    ],
+    ["設定はNew Yorkに送る", "設定はNewYorkに送る。"],
+    ["保存先は設定.txt", "保存先は設定txt。"],
+    ["このままかな...", "このままかな。"],
+    ["このままでいい？", "このままでいい。"],
+    ["今日はいいね", "整形結果:今日はいいね。"],
+  ])("still rejects changed content without XML: %s", (original, response) => {
+    expect(
+      extractFormattedText(response, original, {
+        appType: "default",
+        style: "dialogue",
+      }),
+    ).toMatchObject({ text: original, usedFallback: true });
+  });
+
+  it("keeps unverified and incomplete wrappers on the fallback path", () => {
+    for (const response of [
+      "今日はいいね。</formatted_text>",
+      "<formatted_text>今日はいいね。",
+    ])
+      expect(
+        extractFormattedText(response, "今日はいいね", {
+          appType: "default",
+          style: "dialogue",
+        }).usedFallback,
+      ).toBe(true);
+    expect(
+      extractFormattedText("Hello.", "Hello", {
+        appType: "default",
+        style: "dialogue",
+      }).usedFallback,
+    ).toBe(true);
+  });
+
   it.each(["", "<formatted_text>", "<formatted_text> </formatted_text>"])(
     "preserves insertion spacing when formatting fails: %s",
     (response) => {

@@ -10,6 +10,7 @@ import { createDefaultContext } from "../pipeline/core/context";
 import { WhisperProvider } from "../pipeline/providers/transcription/whisper-provider";
 import { AmicalCloudProvider } from "../pipeline/providers/transcription/amical-cloud-provider";
 import { GroqProvider } from "../pipeline/providers/transcription/groq-provider";
+import { HaasLocalProvider } from "../pipeline/providers/transcription/haas-local-provider";
 import { AquaProvider } from "../pipeline/providers/transcription/aqua-provider";
 import { createRemoteFormattingProvider } from "../pipeline/providers/formatting/remote-formatting-provider-registry";
 import type { RemoteFormattingProviderType } from "../pipeline/providers/formatting/remote-formatting-provider-registry";
@@ -84,6 +85,11 @@ interface CompletedTranscriptionPersistenceJob {
 }
 
 const AUDIO_FRAME_SIZE = 512;
+
+interface SpeechSelection {
+  selectedSpeechModelId: string | null;
+  provider: TranscriptionProvider;
+}
 const AUDIO_SAMPLE_RATE = 16000;
 const MIN_ACCEPTABLE_FINAL_PASS_LENGTH_RATIO = 0.45;
 const MIN_ACCEPTABLE_LOW_LATENCY_FINAL_PASS_LENGTH_RATIO = 0.55;
@@ -97,9 +103,23 @@ export class TranscriptionService {
   private whisperProvider: WhisperProvider;
   private cloudProvider: AmicalCloudProvider;
   private groqProvider: GroqProvider;
+  private haasProvider: HaasLocalProvider;
+  // Invalidate work already awaiting VAD or settings when a recording ends.
+  private recordingId?: string | null;
+  private endedSessions = new Set<string>();
+  private endRecording(id: string) {
+    this.endedSessions.add(id);
+    if (this.recordingId === id) {
+      this.recordingId = null;
+      this.recordingSelection = undefined;
+    }
+  }
+
   private aquaProvider: AquaProvider;
-  private currentProvider: TranscriptionProvider | null = null;
-  private streamingSessions = new Map<string, StreamingSession>();
+  private streamingSessions = new Map<
+    string,
+    StreamingSession & SpeechSelection
+  >();
   private vadService: VADService | null;
   private settingsService: SettingsService;
   private vadMutex: Mutex;
@@ -109,7 +129,7 @@ export class TranscriptionService {
   private modelService: ModelService;
   private modelWasPreloaded: boolean = false;
   private loggedVadFallback = false;
-  private currentSpeechModelId: string | null = null;
+  private recordingSelection?: Promise<SpeechSelection>;
 
   constructor(
     modelService: ModelService,
@@ -122,6 +142,9 @@ export class TranscriptionService {
     this.whisperProvider = new WhisperProvider(modelService);
     this.cloudProvider = new AmicalCloudProvider();
     this.groqProvider = new GroqProvider(settingsService);
+    this.haasProvider = new HaasLocalProvider(() =>
+      settingsService.getHaasLocalConfig(),
+    );
     this.aquaProvider = new AquaProvider(settingsService);
     this.vadService = vadService;
     this.settingsService = settingsService;
@@ -137,21 +160,46 @@ export class TranscriptionService {
    * doesn't include model load (whisper) or token refresh (cloud).
    * Idempotent and cheap when already warm. Safe to fire-and-forget.
    */
-  async warmupActiveProvider(): Promise<void> {
-    const provider = await this.selectProvider();
-    await provider.warmup?.();
+  async warmupActiveProvider(sessionId?: string): Promise<void> {
+    this.endedSessions.clear();
+    if (this.recordingId !== sessionId || !this.recordingSelection) {
+      this.recordingId = sessionId;
+      // Publish the promise before yielding so early audio shares the same selection.
+      this.recordingSelection = this.captureSpeechSelection();
+    }
+    const { provider, selectedSpeechModelId } = await this.recordingSelection;
+    if (this.recordingId !== sessionId) return;
+    if (provider === this.haasProvider)
+      await this.haasProvider.warmup(sessionId);
+    else if (provider === this.whisperProvider)
+      await this.whisperProvider.initializeWhisper(selectedSpeechModelId);
+    else await provider.warmup?.();
   }
 
   /**
    * Select the appropriate transcription provider based on the selected model
    */
-  private async selectProvider(): Promise<TranscriptionProvider> {
-    const selectedModelId = await this.modelService.getSelectedModel();
-    this.currentSpeechModelId = selectedModelId;
+  private async captureSpeechSelection(): Promise<SpeechSelection> {
+    const selectedSpeechModelId = await this.modelService.getSelectedModel();
+    return {
+      selectedSpeechModelId,
+      provider: await this.selectProvider(selectedSpeechModelId),
+    };
+  }
 
+  private async selectProvider(
+    selection?: string | null,
+  ): Promise<TranscriptionProvider> {
+    const selectedModelId =
+      selection === undefined
+        ? await this.modelService.getSelectedModel()
+        : selection;
+
+    if (selectedModelId === "haas-ja-v1.5") {
+      return this.haasProvider;
+    }
     if (!selectedModelId) {
       // Default to whisper if no model selected
-      this.currentProvider = this.whisperProvider;
       return this.whisperProvider;
     }
 
@@ -160,22 +208,18 @@ export class TranscriptionService {
 
     // Use cloud provider for Amical Cloud models
     if (model?.provider === "Amical Cloud") {
-      this.currentProvider = this.cloudProvider;
       return this.cloudProvider;
     }
 
     if (model?.provider === "Groq") {
-      this.currentProvider = this.groqProvider;
       return this.groqProvider;
     }
 
     if (model?.provider === "Aqua") {
-      this.currentProvider = this.aquaProvider;
       return this.aquaProvider;
     }
 
     // Default to whisper for all other models
-    this.currentProvider = this.whisperProvider;
     return this.whisperProvider;
   }
 
@@ -185,6 +229,7 @@ export class TranscriptionService {
     const model = selectedModelId
       ? AVAILABLE_MODELS.find((m) => m.id === selectedModelId)
       : null;
+    if (model?.provider === "Haas Local") return;
     const isRemoteSpeechModel =
       model?.provider === "Amical Cloud" ||
       model?.provider === "Groq" ||
@@ -271,6 +316,8 @@ export class TranscriptionService {
       const selectedModelId = await this.modelService.getSelectedModel();
       if (selectedModelId) {
         const model = AVAILABLE_MODELS.find((m) => m.id === selectedModelId);
+        if (model?.provider === "Haas Local")
+          return await this.settingsService.isHaasAvailable();
         if (model?.provider === "Amical Cloud") {
           return true;
         }
@@ -302,6 +349,7 @@ export class TranscriptionService {
     this.modelLoadMutex.runExclusive(async () => {
       try {
         this.modelWasPreloaded = false;
+        if (this.recordingSelection || this.streamingSessions.size) return;
 
         // Check if preloading is enabled and models are available
         if (this.settingsService) {
@@ -318,10 +366,11 @@ export class TranscriptionService {
             if (
               selectedModel?.provider === "Amical Cloud" ||
               selectedModel?.provider === "Groq" ||
+              selectedModel?.provider === "Haas Local" ||
               selectedModel?.provider === "Aqua"
             ) {
               logger.transcription.info(
-                "Skipping Whisper preload after remote speech model selection",
+                "Skipping preload for non-Whisper model",
                 { provider: selectedModel.provider },
               );
               return;
@@ -364,6 +413,10 @@ export class TranscriptionService {
       dictationProfile = "low-latency",
     } = options;
 
+    const ended = () =>
+      this.endedSessions.has(sessionId) ||
+      (this.recordingId !== undefined && this.recordingId !== sessionId);
+    if (ended()) return "";
     // Run VAD on the audio chunk
     let speechProbability = this.vadService ? 0 : 1;
     let isSpeaking = !this.vadService && audioChunk.length > 0;
@@ -402,7 +455,10 @@ export class TranscriptionService {
     let session = this.streamingSessions.get(sessionId);
 
     try {
+      if (ended()) return "";
       if (!session) {
+        const selection = await (this.recordingSelection ??
+          this.captureSpeechSelection());
         const context = await this.buildContext();
         const streamingContext: StreamingPipelineContext = {
           ...context,
@@ -425,6 +481,7 @@ export class TranscriptionService {
           this.nativeBridge?.getAccessibilityContext() ?? null;
 
         session = {
+          ...selection,
           context: streamingContext,
           transcriptionResults: [],
           firstChunkReceivedAt: performance.now(),
@@ -432,6 +489,7 @@ export class TranscriptionService {
           dictationProfile,
         };
 
+        if (ended()) return "";
         this.streamingSessions.set(sessionId, session);
 
         logger.transcription.info("Started streaming session", {
@@ -466,7 +524,10 @@ export class TranscriptionService {
       );
 
       // Select the appropriate provider
-      const provider = await this.selectProvider();
+      const { provider } = session;
+      if (ended()) return "";
+      if (provider === this.haasProvider)
+        session.context.sharedData.userPreferences.language = "ja";
 
       // Transcribe chunk (flush is done separately in finalizeSession)
       const chunkResult = await provider.transcribe({
@@ -474,6 +535,7 @@ export class TranscriptionService {
         speechProbability: speechProbability,
         context: {
           sessionId,
+          speechModelId: session.selectedSpeechModelId,
           vocabulary: session.context.sharedData.vocabulary,
           accessibilityContext: session.context.sharedData.accessibilityContext,
           previousChunk,
@@ -509,6 +571,9 @@ export class TranscriptionService {
         frameSize: audioChunk.length,
         hadTranscription: chunkResult.text.length > 0,
       });
+      if (chunkResult.previewText !== undefined) {
+        return ended() ? "" : chunkResult.previewText;
+      }
     } finally {
       // Release transcription mutex - always release even on error
       this.transcriptionMutex.release();
@@ -537,12 +602,15 @@ export class TranscriptionService {
    * Used when recording is cancelled (e.g., quick tap, accidental activation)
    */
   async cancelStreamingSession(sessionId: string): Promise<void> {
+    this.endRecording(sessionId);
+    this.haasProvider.reset(sessionId);
     if (this.streamingSessions.has(sessionId)) {
       // Acquire mutex to prevent race with processStreamingChunk
       await this.transcriptionMutex.acquire();
       try {
         // Clear provider buffers to prevent audio bleed into next session
-        this.currentProvider?.reset();
+        const provider = this.streamingSessions.get(sessionId)?.provider;
+        if (provider !== this.haasProvider) provider?.reset();
 
         this.streamingSessions.delete(sessionId);
         logger.transcription.info("Streaming session cancelled", { sessionId });
@@ -571,8 +639,10 @@ export class TranscriptionService {
       dictationProfile = "low-latency",
     } = options;
 
+    this.endRecording(sessionId);
     const session = this.streamingSessions.get(sessionId);
     if (!session) {
+      this.haasProvider.reset(sessionId);
       logger.transcription.warn("No session found to finalize", { sessionId });
       return "";
     }
@@ -612,12 +682,14 @@ export class TranscriptionService {
           activeProfile,
         );
 
-        const provider = await this.selectProvider();
+        const { provider } = session;
+        if (provider !== this.haasProvider) this.haasProvider.reset(sessionId);
         providerForFinalPass = provider;
         usedCloudProvider = provider.name === "amical-cloud";
         try {
           const finalResult = await provider.flush({
             sessionId,
+            speechModelId: session.selectedSpeechModelId,
             vocabulary: session.context.sharedData.vocabulary,
             accessibilityContext:
               session.context.sharedData.accessibilityContext,
@@ -665,7 +737,10 @@ export class TranscriptionService {
             },
           );
 
-          if (session.transcriptionResults.length === 0) {
+          if (
+            provider === this.haasProvider ||
+            session.transcriptionResults.length === 0
+          ) {
             throw error;
           }
 
@@ -688,12 +763,15 @@ export class TranscriptionService {
         session.transcriptionResults.join(""),
         activeProfile,
       );
-      const groqFinalPassText = await this.runGroqFinalPass({
-        provider: providerForFinalPass,
-        session,
-        audioFilePath,
-        rawTranscription,
-      });
+      const groqFinalPassText =
+        providerForFinalPass?.name !== "groq"
+          ? null
+          : await this.runGroqFinalPass({
+              provider: providerForFinalPass,
+              session,
+              audioFilePath,
+              rawTranscription,
+            });
       if (groqFinalPassText) {
         rawTranscription = this.cleanupForDictationProfile(
           groqFinalPassText,
@@ -752,7 +830,7 @@ export class TranscriptionService {
         detectedLanguage,
         audioFilePath,
         usedCloudProvider,
-        selectedSpeechModelId: this.currentSpeechModelId,
+        selectedSpeechModelId: session.selectedSpeechModelId,
         formattingModel,
         formattingUsed,
         formattingDuration,
@@ -775,6 +853,7 @@ export class TranscriptionService {
       });
       return completeTranscription;
     } catch (error) {
+      this.haasProvider.reset(sessionId);
       // Save failed transcription record
       const errorCode =
         error instanceof AppError ? error.errorCode : ErrorCodes.UNKNOWN;
@@ -882,7 +961,7 @@ export class TranscriptionService {
 
   private async runGroqLongFormFinalPass(options: {
     provider: TranscriptionProvider | null;
-    session: StreamingSession;
+    session: StreamingSession & SpeechSelection;
     audioFilePath?: string;
     rawTranscription: string;
   }): Promise<string | null> {
@@ -891,7 +970,7 @@ export class TranscriptionService {
 
   private async runGroqFinalPass(options: {
     provider: TranscriptionProvider | null;
-    session: StreamingSession;
+    session: StreamingSession & SpeechSelection;
     audioFilePath?: string;
     rawTranscription: string;
   }): Promise<string | null> {
@@ -956,6 +1035,7 @@ export class TranscriptionService {
             signal,
             context: {
               sessionId: session.context.sessionId,
+              speechModelId: session.selectedSpeechModelId,
               vocabulary: session.context.sharedData.vocabulary,
               accessibilityContext:
                 session.context.sharedData.accessibilityContext,
@@ -1492,7 +1572,12 @@ export class TranscriptionService {
   private async computeVadProbabilitiesForAudio(
     audioData: Float32Array,
   ): Promise<number[]> {
-    const frames = this.splitAudioFrames(audioData);
+    return this.computeVadProbabilities(this.splitAudioFrames(audioData));
+  }
+
+  private async computeVadProbabilities(
+    frames: Float32Array[],
+  ): Promise<number[]> {
     if (!this.vadService) {
       return new Array(frames.length).fill(1);
     }
@@ -1540,40 +1625,23 @@ export class TranscriptionService {
     const context = await this.buildContext();
     const retrySessionId = context.sessionId;
     const vocabulary = context.sharedData.vocabulary;
-    const language = context.sharedData.userPreferences?.language;
-
     // Determine formatting config before acquiring mutex
     const selectedModelId = await this.modelService.getSelectedModel();
+    const language =
+      selectedModelId === "haas-ja-v1.5"
+        ? "ja"
+        : context.sharedData.userPreferences?.language;
     const formatterConfig = await this.settingsService.getFormatterConfig();
     const shouldUseCloudFormatting =
       formatterConfig?.enabled &&
       isAmicalCloudSelectionValue(formatterConfig.modelId);
 
-    // Split audio into 512-sample frames for per-frame VAD
-    const FRAME_SIZE = 512;
-    const frames: Float32Array[] = [];
-    for (let offset = 0; offset < audioData.length; offset += FRAME_SIZE) {
-      frames.push(
-        audioData.subarray(
-          offset,
-          Math.min(offset + FRAME_SIZE, audioData.length),
-        ),
-      );
-    }
-
-    // Compute per-frame VAD probabilities (batch under one vadMutex acquisition)
-    const vadProbs: number[] = [];
-    if (this.vadService) {
-      await this.vadMutex.runExclusive(async () => {
-        this.vadService!.reset();
-        for (const frame of frames) {
-          const result = await this.vadService!.processAudioFrame(frame);
-          vadProbs.push(result.probability);
-        }
-      });
-    } else {
-      vadProbs.push(...new Array(frames.length).fill(1));
-    }
+    // Haas reads the original WAV in an independent process, without streaming VAD or buffers.
+    const independentRetry = selectedModelId === "haas-ja-v1.5";
+    const frames = independentRetry ? [] : this.splitAudioFrames(audioData);
+    const vadProbs = independentRetry
+      ? []
+      : await this.computeVadProbabilities(frames);
 
     logger.transcription.info("Starting transcription retry", {
       transcriptionId,
@@ -1590,11 +1658,11 @@ export class TranscriptionService {
     );
     let usedCloudProvider = false;
 
-    await this.transcriptionMutex.acquire();
+    if (!independentRetry) await this.transcriptionMutex.acquire();
     try {
-      const provider = await this.selectProvider();
+      const provider = await this.selectProvider(selectedModelId);
       usedCloudProvider = provider.name === "amical-cloud";
-      provider.reset();
+      if (provider !== this.haasProvider) provider.reset();
 
       // User's explicit language wins; for auto-detect, reuse the language
       // detected when the recording was first transcribed.
@@ -1606,14 +1674,18 @@ export class TranscriptionService {
         // chunk-boundary errors of the streaming path.
         const result = await runWithDeadline({
           label: "Retry full-audio transcription",
-          timeoutMs: RETRY_FULL_AUDIO_TIMEOUT_MS,
+          timeoutMs:
+            RETRY_FULL_AUDIO_TIMEOUT_MS +
+            (provider === this.haasProvider ? audioData.length / 16 : 0),
           operation: (signal) =>
             provider.transcribeFullAudio!({
               audioData,
+              audioFilePath: record.audioFile ?? undefined,
               speechProbabilities: vadProbs,
               signal,
               context: {
                 sessionId: retrySessionId,
+                speechModelId: selectedModelId,
                 vocabulary,
                 language: retryLanguage,
                 formattingEnabled: false,
@@ -1645,6 +1717,7 @@ export class TranscriptionService {
             speechProbability: vadProbs[i],
             context: {
               sessionId: retrySessionId,
+              speechModelId: selectedModelId,
               vocabulary,
               language: retryLanguage,
               previousChunk,
@@ -1668,6 +1741,7 @@ export class TranscriptionService {
         const aggregatedTranscription = transcriptionResults.join("");
         const finalResult = await provider.flush({
           sessionId: retrySessionId,
+          speechModelId: selectedModelId,
           vocabulary,
           language: retryLanguage,
           aggregatedTranscription: aggregatedTranscription || undefined,
@@ -1685,7 +1759,7 @@ export class TranscriptionService {
         );
       }
     } finally {
-      this.transcriptionMutex.release();
+      if (!independentRetry) this.transcriptionMutex.release();
     }
 
     let rawTranscription = transcriptionResults.join("");
@@ -1883,7 +1957,14 @@ export class TranscriptionService {
   /**
    * Cleanup method
    */
+  stopHaasProcesses() {
+    this.recordingId = null;
+    this.recordingSelection = undefined;
+    this.endedSessions.clear();
+    this.haasProvider.dispose();
+  }
   async dispose(): Promise<void> {
+    this.stopHaasProcesses();
     await this.whisperProvider.dispose();
     await this.cloudProvider.dispose();
     // VAD service is managed by ServiceManager
